@@ -121,6 +121,34 @@ class NavigationService
             }
         }
 
+        // 同一岗位同时拥有“研发项目/我的任务”时，不再重复显示共享的
+        // “我的项目列表/我的待办”。两者数据口径重叠，保留功能更完整的研发入口。
+        return $this->dropDuplicateSharedItems($result);
+    }
+
+    /**
+     * 去掉与岗位业务入口重复的共享菜单，避免同一批项目/任务出现两个入口。
+     * 只在业务入口实际可渲染时隐藏，避免权限不足时把唯一入口也删掉。
+     */
+    private function dropDuplicateSharedItems(array $result): array
+    {
+        $businessNames = array_column($result['business'], 'name');
+        $duplicates = [];
+
+        if (in_array('研发项目', $businessNames, true)) {
+            $duplicates[] = '我的项目列表';
+        }
+        if (in_array('我的任务', $businessNames, true)) {
+            $duplicates[] = '我的待办';
+        }
+
+        if ($duplicates) {
+            $result['shared'] = array_values(array_filter(
+                $result['shared'],
+                fn (array $item) => ! in_array($item['name'], $duplicates, true)
+            ));
+        }
+
         return $result;
     }
 
