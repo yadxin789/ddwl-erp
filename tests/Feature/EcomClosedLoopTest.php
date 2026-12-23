@@ -46,12 +46,14 @@ class EcomClosedLoopTest extends TestCase
     public function test_pull_orders_is_idempotent_and_queues_shipped_shipment(): void
     {
         $instance = $this->qaInstance();
+        $mcuCode = (string) Material::where('name', 'MCU微控制器')->value('material_code');
+        $this->assertNotSame('', $mcuCode, '演示 MCU 物料应已由 DemoDataSeeder 建档');
         Http::fake([
             'https://qa.example.com/orders*' => Http::response(['orders' => [
                 [
                     'order_no' => 'QA-EC-001', 'status' => 'paid', 'total_amount' => 100, 'pay_amount' => 100,
                     'buyer_nick' => 'buyer-a', 'receiver_name' => '张三', 'receiver_phone' => '13800000000',
-                    'items' => [['outer_sku' => 'EL000003', 'product_name' => 'MCU', 'qty' => 2, 'price' => 50]],
+                    'items' => [['outer_sku' => $mcuCode, 'product_name' => 'MCU', 'qty' => 2, 'price' => 50]],
                 ],
                 [
                     'order_no' => 'QA-EC-002', 'status' => 'shipped', 'total_amount' => 120, 'pay_amount' => 120,
@@ -74,7 +76,7 @@ class EcomClosedLoopTest extends TestCase
         $this->assertSame(1, $paid->items()->count());
         $this->assertSame(1, (int) $paid->items()->value('sku_mapped'));
         $this->assertSame(
-            Material::where('material_code', 'EL000003')->value('id'),
+            Material::where('material_code', $mcuCode)->value('id'),
             (int) $paid->items()->value('material_id')
         );
 
@@ -136,8 +138,9 @@ class EcomClosedLoopTest extends TestCase
     public function test_reconciliation_flags_header_line_mismatch_and_is_idempotent(): void
     {
         $instance = $this->qaInstance();
+        $mcuCode = (string) Material::where('name', 'MCU微控制器')->value('material_code');
         EcomOrder::create(['ecom_order_no' => 'QA-EC-010', 'platform_id' => 1, 'platform_instance_id' => $instance->id, 'total_amount' => 100, 'pay_amount' => 100, 'status' => 'paid'])
-            ->items()->create(['outer_sku' => 'EL000003', 'product_name' => 'MCU', 'qty' => 2, 'price' => 50]);
+            ->items()->create(['outer_sku' => $mcuCode, 'product_name' => 'MCU', 'qty' => 2, 'price' => 50]);
         EcomOrder::create(['ecom_order_no' => 'QA-EC-011', 'platform_id' => 1, 'platform_instance_id' => $instance->id, 'total_amount' => 120, 'pay_amount' => 120, 'status' => 'shipped'])
             ->items()->create(['outer_sku' => 'X', 'product_name' => '散件', 'qty' => 2, 'price' => 50]);
 

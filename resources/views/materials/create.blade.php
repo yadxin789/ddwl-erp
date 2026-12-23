@@ -23,7 +23,15 @@
                 </div>
                 <div class="col-md-6">
                     <label class="form-label">物料中类</label>
-                    <input type="text" name="subcategory_code" class="form-control" value="{{ old('subcategory_code') }}" placeholder="如 EL-R">
+                    <select name="subcategory_code" id="subcategorySelect" class="form-select">
+                        <option value="">未细分（中类码 00）</option>
+                        @foreach (config('material-coding.subcategory_labels', []) as $subCode => $subLabel)
+                            <option value="{{ $subCode }}" data-category="{{ explode('-', $subCode)[0] }}" @selected(old('subcategory_code') === $subCode)>
+                                {{ $subCode }} {{ $subLabel }}
+                            </option>
+                        @endforeach
+                    </select>
+                    <div class="form-text">料号 = 大类码 + 中类码 + 6 位流水，如 01 01 000001</div>
                     @error('subcategory_code') <div class="text-danger small">{{ $message }}</div> @enderror
                 </div>
                 <div class="col-md-6">
@@ -71,3 +79,29 @@
     </div>
 </div>
 @endsection
+
+@push('scripts')
+<script>
+(function () {
+    var category = document.querySelector('select[name="category_code"]');
+    var sub = document.getElementById('subcategorySelect');
+    if (!category || !sub) { return; }
+
+    function syncOptions() {
+        var value = category.value;
+        Array.prototype.forEach.call(sub.options, function (option) {
+            if (!option.value) { return; }
+            var usable = !value || option.dataset.category === value;
+            option.hidden = !usable;
+            option.disabled = !usable;
+        });
+        if (sub.selectedOptions[0] && sub.selectedOptions[0].disabled) {
+            sub.value = '';
+        }
+    }
+
+    category.addEventListener('change', syncOptions);
+    syncOptions();
+})();
+</script>
+@endpush

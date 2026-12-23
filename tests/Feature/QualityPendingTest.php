@@ -35,7 +35,7 @@ class QualityPendingTest extends TestCase
         parent::setUp();
         DB::beginTransaction();
 
-        $this->materialId = (int) Material::where('material_code', 'EL000001')->value('id');
+        $this->materialId = (int) Material::where('name', '贴片电阻')->value('id');
         $this->warehouseId = (int) Warehouse::query()->value('id');
         $this->supplierId = (int) Supplier::query()->value('id');
 

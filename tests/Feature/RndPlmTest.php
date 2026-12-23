@@ -41,7 +41,7 @@ class RndPlmTest extends TestCase
 
         $this->engId = (int) User::where('username', '唐斌')->value('id');
         $this->managerId = (int) User::where('username', '王明')->value('id');
-        $this->materialId = (int) Material::where('material_code', 'EL000001')->value('id');
+        $this->materialId = (int) Material::where('name', '贴片电阻')->value('id');
         $this->taskTypeId = (int) (RndTaskType::query()->value('id') ?? 0);
         if (! $this->taskTypeId) {
             $type = RndTaskType::create(['name' => 'PLM 测试交付物', 'is_required' => true, 'sort_order' => 99]);

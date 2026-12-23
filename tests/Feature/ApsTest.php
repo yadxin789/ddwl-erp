@@ -11,6 +11,7 @@ use App\Models\Production\Routing;
 use App\Models\Production\RoutingOperation;
 use App\Models\Production\WorkCenter;
 use App\Models\Organization\User;
+use Database\Seeders\AcceptanceSeeder;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
 use Tests\TestCase;
 
@@ -21,7 +22,7 @@ class ApsTest extends TestCase
 
     public function test_finite_capacity_schedule_never_exceeds_daily_capacity(): void
     {
-        $product = Material::where('material_code', 'ACC-FG01')->firstOrFail();
+        $product = Material::where('material_code', AcceptanceSeeder::MATERIAL_CODES['ACC-FG01'])->firstOrFail();
         $bom = BomHeader::where('bom_code', 'ACC-BOM1')->firstOrFail();
         $center = WorkCenter::create([
             'code' => 'WC-APS-T',

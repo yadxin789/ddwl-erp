@@ -53,8 +53,10 @@ class BusinessChainTest extends TestCase
         parent::tearDown();
     }
 
-    private function materialId(string $code): int
+    private function materialId(string $alias): int
     {
+        $code = AcceptanceSeeder::MATERIAL_CODES[$alias] ?? $alias;
+
         return (int) Material::where('material_code', $code)->value('id');
     }
 

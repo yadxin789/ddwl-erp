@@ -41,14 +41,15 @@ class BusinessQaTest extends TestCase
             ->assertSee('口径');
 
         $conv = AiConversation::where('user_id', $sales->id)->orderByDesc('id')->firstOrFail();
+        $mcu = \App\Models\MasterData\Material::where('name', 'MCU微控制器')->firstOrFail();
         $inventory = $this->post(route('ai.chat.send'), [
-            'content' => 'EL000003 还有多少库存？',
+            'content' => $mcu->material_code.' 还有多少库存？',
             'conversation_id' => $conv->id,
         ]);
         $inventory->assertRedirect();
         $this->get($inventory->headers->get('Location'))
             ->assertOk()
-            ->assertSee('物料库存 · EL000003')
+            ->assertSee('物料库存 · '.$mcu->material_code)
             ->assertSee('200 PCS');
 
         $assistant = $conv->messages()->where('role', 'assistant')->get();

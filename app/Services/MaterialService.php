@@ -43,7 +43,7 @@ class MaterialService
 
         return DB::transaction(function () use ($data, $type, $categoryCode, $pending) {
             $material = Material::create([
-                'material_code' => $data['material_code'] ?? MaterialCodeGenerator::generate($categoryCode),
+                'material_code' => $data['material_code'] ?? MaterialCodeGenerator::generate($categoryCode, $data['subcategory_code'] ?? null),
                 'category_code' => $categoryCode,
                 'subcategory_code' => $data['subcategory_code'] ?? null,
                 'material_type' => $type,

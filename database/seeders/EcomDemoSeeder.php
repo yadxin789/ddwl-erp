@@ -36,7 +36,7 @@ class EcomDemoSeeder extends Seeder
                 'order_no' => 'DEMO-EC-001', 'status' => 'paid', 'total_amount' => 100, 'pay_amount' => 100,
                 'buyer_nick' => 'demo_buyer_a', 'receiver_name' => '演示客户A', 'receiver_phone' => '13800000001',
                 'receiver_address' => '深圳市南山区演示路 1 号',
-                'items' => [['outer_sku' => 'EL000003', 'product_name' => 'MCU微控制器', 'qty' => 2, 'price' => 50]],
+                'items' => [['outer_sku' => '0106000001', 'product_name' => 'MCU微控制器', 'qty' => 2, 'price' => 50]],
             ],
             [
                 'order_no' => 'DEMO-EC-002', 'status' => 'shipped', 'total_amount' => 120, 'pay_amount' => 120,
@@ -47,7 +47,7 @@ class EcomDemoSeeder extends Seeder
             [
                 'order_no' => 'DEMO-EC-003', 'status' => 'completed', 'total_amount' => 200, 'pay_amount' => 200,
                 'buyer_nick' => 'demo_buyer_c', 'receiver_name' => '演示客户C',
-                'items' => [['outer_sku' => 'EL000001', 'product_name' => '贴片电阻(K)', 'qty' => 100, 'price' => 2]],
+                'items' => [['outer_sku' => '0101000001', 'product_name' => '贴片电阻(K)', 'qty' => 100, 'price' => 2]],
             ],
         ]);
     }

@@ -23,8 +23,14 @@
                     <div class="form-text">物料大类/类型建档后不可更改（料号与属性表已绑定）</div>
                 </div>
                 <div class="col-md-6">
-                    <label class="form-label">物料中类</label>
-                    <input type="text" name="subcategory_code" class="form-control" value="{{ $material->subcategory_code }}">
+                    <label class="form-label">物料中类 / 料号</label>
+                    <input type="text" class="form-control" value="{{ $material->subcategory_code }}" disabled>
+                    <input type="hidden" name="subcategory_code" value="{{ $material->subcategory_code }}">
+                    <div class="form-text">
+                        料号 <span class="font-monospace">{{ $material->material_code }}</span>
+                        = 大类 {{ substr($material->material_code, 0, 2) }} + 中类 {{ substr($material->material_code, 2, 2) }} + 流水 {{ substr($material->material_code, 4) }}
+                        <br>中类与料号绑定，建档后不可更改
+                    </div>
                 </div>
                 <div class="col-md-6">
                     <label class="form-label">物料名称 <span class="text-danger">*</span></label>

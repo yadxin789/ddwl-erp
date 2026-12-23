@@ -143,20 +143,20 @@ class DemoDataSeeder extends Seeder
     {
         $materials = [
             // 电子元器件
-            ['material_code' => 'EL000001', 'category_code' => 'EL', 'subcategory_code' => 'EL-R', 'name' => '贴片电阻', 'spec' => '10KΩ ±1% 0402 1/16W', 'package' => '0402', 'unit' => 'K', 'cost_price' => 0.0035],
-            ['material_code' => 'EL000002', 'category_code' => 'EL', 'subcategory_code' => 'EL-C', 'name' => '陶瓷电容', 'spec' => '100nF ±10% 50V 0402 X7R', 'package' => '0402', 'unit' => 'K', 'cost_price' => 0.004],
-            ['material_code' => 'EL000003', 'category_code' => 'EL', 'subcategory_code' => 'EL-U', 'name' => 'MCU微控制器', 'spec' => 'STM32F103C8T6 LQFP-48', 'package' => 'LQFP-48', 'unit' => 'PCS', 'cost_price' => 8.5],
-            ['material_code' => 'EL000004', 'category_code' => 'EL', 'subcategory_code' => 'EL-S', 'name' => 'USB连接器', 'spec' => 'TYPE-C 16P 贴片母座', 'package' => 'SMD', 'unit' => 'PCS', 'cost_price' => 0.35],
-            ['material_code' => 'EL000005', 'category_code' => 'EL', 'subcategory_code' => 'EL-Y', 'name' => '无源晶振', 'spec' => '8MHz ±10ppm 3225', 'package' => '3225', 'unit' => 'PCS', 'cost_price' => 0.12],
+            ['material_code' => '0101000001', 'category_code' => 'EL', 'subcategory_code' => 'EL-R', 'name' => '贴片电阻', 'spec' => '10KΩ ±1% 0402 1/16W', 'package' => '0402', 'unit' => 'K', 'cost_price' => 0.0035],
+            ['material_code' => '0102000001', 'category_code' => 'EL', 'subcategory_code' => 'EL-C', 'name' => '陶瓷电容', 'spec' => '100nF ±10% 50V 0402 X7R', 'package' => '0402', 'unit' => 'K', 'cost_price' => 0.004],
+            ['material_code' => '0106000001', 'category_code' => 'EL', 'subcategory_code' => 'EL-U', 'name' => 'MCU微控制器', 'spec' => 'STM32F103C8T6 LQFP-48', 'package' => 'LQFP-48', 'unit' => 'PCS', 'cost_price' => 8.5],
+            ['material_code' => '0110000001', 'category_code' => 'EL', 'subcategory_code' => 'EL-S', 'name' => 'USB连接器', 'spec' => 'TYPE-C 16P 贴片母座', 'package' => 'SMD', 'unit' => 'PCS', 'cost_price' => 0.35],
+            ['material_code' => '0107000001', 'category_code' => 'EL', 'subcategory_code' => 'EL-Y', 'name' => '无源晶振', 'spec' => '8MHz ±10ppm 3225', 'package' => '3225', 'unit' => 'PCS', 'cost_price' => 0.12],
             // 结构件
-            ['material_code' => 'ST000001', 'category_code' => 'ST', 'subcategory_code' => 'ST-CS', 'name' => '塑胶外壳', 'spec' => 'ABS 白色 上下盖套件', 'package' => null, 'unit' => 'SET', 'cost_price' => 3.2],
-            ['material_code' => 'ST000002', 'category_code' => 'ST', 'subcategory_code' => 'ST-SC', 'name' => '自攻螺丝', 'spec' => 'M2x4 十字盘头', 'package' => null, 'unit' => 'K', 'cost_price' => 0.015],
+            ['material_code' => '0201000001', 'category_code' => 'ST', 'subcategory_code' => 'ST-CS', 'name' => '塑胶外壳', 'spec' => 'ABS 白色 上下盖套件', 'package' => null, 'unit' => 'SET', 'cost_price' => 3.2],
+            ['material_code' => '0202000001', 'category_code' => 'ST', 'subcategory_code' => 'ST-SC', 'name' => '自攻螺丝', 'spec' => 'M2x4 十字盘头', 'package' => null, 'unit' => 'K', 'cost_price' => 0.015],
             // 印制电路板
-            ['material_code' => 'PB000001', 'category_code' => 'PB', 'subcategory_code' => 'PB-PCB', 'name' => '主控板PCB', 'spec' => 'FR-4 四层板 1.6mm 沉金', 'package' => null, 'unit' => 'PCS', 'cost_price' => 4.8],
+            ['material_code' => '0301000001', 'category_code' => 'PB', 'subcategory_code' => 'PB-PCB', 'name' => '主控板PCB', 'spec' => 'FR-4 四层板 1.6mm 沉金', 'package' => null, 'unit' => 'PCS', 'cost_price' => 4.8],
             // 半成品
-            ['material_code' => 'SM000001', 'category_code' => 'SM', 'subcategory_code' => 'SM-PCBA', 'name' => '主控PCBA', 'spec' => 'STM32F103 主控板贴片完成', 'package' => null, 'unit' => 'PCS', 'cost_price' => 22.0],
+            ['material_code' => '0601000001', 'category_code' => 'SM', 'subcategory_code' => 'SM-PCBA', 'name' => '主控PCBA', 'spec' => 'STM32F103 主控板贴片完成', 'package' => null, 'unit' => 'PCS', 'cost_price' => 22.0],
             // 成品
-            ['material_code' => 'FG000001', 'category_code' => 'FG', 'subcategory_code' => 'FG-FG', 'name' => '智能时钟成品', 'spec' => '电子时钟 温度显示 USB供电', 'package' => null, 'unit' => 'PCS', 'cost_price' => 35.0],
+            ['material_code' => '0701000001', 'category_code' => 'FG', 'subcategory_code' => 'FG-FG', 'name' => '智能时钟成品', 'spec' => '电子时钟 温度显示 USB供电', 'package' => null, 'unit' => 'PCS', 'cost_price' => 35.0],
         ];
 
         foreach ($materials as $mat) {
@@ -168,11 +168,11 @@ class DemoDataSeeder extends Seeder
 
         // MPN 关联（电阻/电容/MCU）
         $mpns = [
-            ['material_code' => 'EL000001', 'mpn' => 'RC0402FR-0710KL', 'manufacturer' => 'Yageo', 'is_primary' => 1],
-            ['material_code' => 'EL000001', 'mpn' => '0402WGF1002TCE', 'manufacturer' => 'Uniroyal', 'is_primary' => 0],
-            ['material_code' => 'EL000002', 'mpn' => 'GRM155R71H104KA88D', 'manufacturer' => 'Murata', 'is_primary' => 1],
-            ['material_code' => 'EL000003', 'mpn' => 'STM32F103C8T6', 'manufacturer' => 'ST', 'is_primary' => 1],
-            ['material_code' => 'EL000004', 'mpn' => 'TYPE-C-16P-SMD', 'manufacturer' => 'Jing Extension', 'is_primary' => 1],
+            ['material_code' => '0101000001', 'mpn' => 'RC0402FR-0710KL', 'manufacturer' => 'Yageo', 'is_primary' => 1],
+            ['material_code' => '0101000001', 'mpn' => '0402WGF1002TCE', 'manufacturer' => 'Uniroyal', 'is_primary' => 0],
+            ['material_code' => '0102000001', 'mpn' => 'GRM155R71H104KA88D', 'manufacturer' => 'Murata', 'is_primary' => 1],
+            ['material_code' => '0106000001', 'mpn' => 'STM32F103C8T6', 'manufacturer' => 'ST', 'is_primary' => 1],
+            ['material_code' => '0110000001', 'mpn' => 'TYPE-C-16P-SMD', 'manufacturer' => 'Jing Extension', 'is_primary' => 1],
         ];
 
         foreach ($mpns as $mpn) {
@@ -258,14 +258,14 @@ class DemoDataSeeder extends Seeder
         $okLocation = WarehouseLocation::where('warehouse_id', $warehouse->id)->where('zone', '合格区')->first();
 
         $stocks = [
-            ['material_code' => 'EL000001', 'lot_no' => 'LOT20261101', 'qty' => 5000],
-            ['material_code' => 'EL000002', 'lot_no' => 'LOT20261101', 'qty' => 5000],
-            ['material_code' => 'EL000003', 'lot_no' => 'LOT20261101', 'qty' => 200],
-            ['material_code' => 'EL000004', 'lot_no' => 'LOT20261101', 'qty' => 1000],
-            ['material_code' => 'EL000005', 'lot_no' => 'LOT20261101', 'qty' => 1000],
-            ['material_code' => 'ST000001', 'lot_no' => 'LOT20261101', 'qty' => 500],
-            ['material_code' => 'ST000002', 'lot_no' => 'LOT20261101', 'qty' => 10000],
-            ['material_code' => 'PB000001', 'lot_no' => 'LOT20261101', 'qty' => 800],
+            ['material_code' => '0101000001', 'lot_no' => 'LOT20261101', 'qty' => 5000],
+            ['material_code' => '0102000001', 'lot_no' => 'LOT20261101', 'qty' => 5000],
+            ['material_code' => '0106000001', 'lot_no' => 'LOT20261101', 'qty' => 200],
+            ['material_code' => '0110000001', 'lot_no' => 'LOT20261101', 'qty' => 1000],
+            ['material_code' => '0107000001', 'lot_no' => 'LOT20261101', 'qty' => 1000],
+            ['material_code' => '0201000001', 'lot_no' => 'LOT20261101', 'qty' => 500],
+            ['material_code' => '0202000001', 'lot_no' => 'LOT20261101', 'qty' => 10000],
+            ['material_code' => '0301000001', 'lot_no' => 'LOT20261101', 'qty' => 800],
         ];
 
         foreach ($stocks as $stock) {

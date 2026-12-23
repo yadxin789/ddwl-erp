@@ -34,6 +34,19 @@ class AcceptanceSeeder extends Seeder
     public const PRODUCTION_ORDER_NO = 'WO-ACC-001';
     public const BOM_1 = 'ACC-BOM1';
     public const BOM_2 = 'ACC-BOM2';
+    public const MATERIAL_REMARK = 'P1-04 验收剧本数据';
+
+    /**
+     * 验收剧本固定料号：占用各中类的 900001 起保留号段，保证测试与剧本可复现，
+     * 又不与正常发码（流水从 1 递增）冲突。
+     */
+    public const MATERIAL_CODES = [
+        'ACC-RM01' => '0101900001', // 电子元器件/电阻
+        'ACC-RM02' => '0102900001', // 电子元器件/电容
+        'ACC-PK01' => '0401900001', // 包材/纸箱
+        'ACC-FG01' => '0701900001', // 成品/整机
+        'ACC-FG02' => '0701900002', // 成品/整机
+    ];
 
     public function run(): void
     {
@@ -101,23 +114,33 @@ class AcceptanceSeeder extends Seeder
         ]);
 
         $materials = [
-            ['ACC-RM01', 'EL', '验收原料电阻', '0402 10KΩ', 'PCS', 2.0000],
-            ['ACC-RM02', 'EL', '验收原料电容', '0402 100nF', 'PCS', 1.0000],
-            ['ACC-PK01', 'PA', '验收包装盒', '100×60×40mm', 'PCS', 0.5000],
-            ['ACC-FG01', 'FG', '验收成品一', 'ACC-FG01 成品', 'PCS', 30.0000],
-            ['ACC-FG02', 'FG', '验收成品二', 'ACC-FG02 成品', 'PCS', 30.0000],
+            // [别名, 大类, 中类, 名称, 规格, 单位, 成本]
+            ['ACC-RM01', 'EL', 'EL-R', '验收原料电阻', '0402 10KΩ', 'PCS', 2.0000],
+            ['ACC-RM02', 'EL', 'EL-C', '验收原料电容', '0402 100nF', 'PCS', 1.0000],
+            ['ACC-PK01', 'PA', 'PA-BOX', '验收包装盒', '100×60×40mm', 'PCS', 0.5000],
+            ['ACC-FG01', 'FG', 'FG-FG', '验收成品一', '验收成品一 整机', 'PCS', 30.0000],
+            ['ACC-FG02', 'FG', 'FG-FG', '验收成品二', '验收成品二 整机', 'PCS', 30.0000],
         ];
         $map = [];
-        foreach ($materials as [$code, $category, $name, $spec, $unit, $cost]) {
-            $map[$code] = Material::firstOrCreate(['material_code' => $code], [
-                'category_code' => $category,
-                'name' => $name,
-                'spec' => $spec,
-                'unit' => $unit,
-                'cost_price' => $cost,
-                'status' => 1,
-                'remark' => 'P1-04 验收剧本数据',
-            ]);
+        foreach ($materials as [$alias, $category, $subcategory, $name, $spec, $unit, $cost]) {
+            // 验收料号固定占用保留号段，便于测试与剧本重复执行时对得上
+            $code = self::MATERIAL_CODES[$alias];
+            $material = Material::firstOrCreate(
+                ['name' => $name, 'remark' => self::MATERIAL_REMARK],
+                [
+                    'material_code' => $code,
+                    'category_code' => $category,
+                    'subcategory_code' => $subcategory,
+                    'spec' => $spec,
+                    'unit' => $unit,
+                    'cost_price' => $cost,
+                    'status' => 1,
+                ]
+            );
+            if ($material->material_code !== $code) {
+                $material->forceFill(['material_code' => $code])->save();
+            }
+            $map[$alias] = $material;
         }
 
         // 2 个 BOM
@@ -243,20 +266,27 @@ class AcceptanceSeeder extends Seeder
     }
 
     /**
-     * 按固定编码清理上一轮验收数据（可重复跑；也供 erp:acceptance:clean 使用）。
+     * 按备注清理上一轮验收数据（可重复跑；也供 erp:acceptance:clean 使用）。
+     * 物料已改为系统发放的层次码，因此按 remark 识别，兼容旧的 ACC-* 固定编码。
      */
     public function cleanup(): void
     {
-        $codes = ['ACC-RM01', 'ACC-RM02', 'ACC-PK01', 'ACC-FG01', 'ACC-FG02'];
-        $materialIds = Material::whereIn('material_code', $codes)->pluck('id')->all();
+        $materialIds = Material::where('remark', self::MATERIAL_REMARK)
+            ->orWhereIn('material_code', ['ACC-RM01', 'ACC-RM02', 'ACC-PK01', 'ACC-FG01', 'ACC-FG02'])
+            ->pluck('id')->all();
 
         DB::table('production_orders')->where('order_no', self::PRODUCTION_ORDER_NO)->delete();
         DB::table('sales_order_lines')->whereIn('order_id', DB::table('sales_orders')->where('order_no', self::SALES_ORDER_NO)->pluck('id'))->delete();
         DB::table('sales_orders')->where('order_no', self::SALES_ORDER_NO)->delete();
         DB::table('purchase_order_lines')->whereIn('po_id', DB::table('purchase_orders')->where('po_no', self::PURCHASE_ORDER_NO)->pluck('id'))->delete();
         DB::table('purchase_orders')->where('po_no', self::PURCHASE_ORDER_NO)->delete();
-        DB::table('bom_lines')->whereIn('bom_header_id', BomHeader::whereIn('bom_code', [self::BOM_1, self::BOM_2])->pluck('id'))->delete();
-        BomHeader::whereIn('bom_code', [self::BOM_1, self::BOM_2])->delete();
+
+        $bomIds = BomHeader::whereIn('bom_code', [self::BOM_1, self::BOM_2])->pluck('id')->all();
+
+        foreach (\App\Support\MaterialTypeRegistry::order() as $type) {
+            DB::table(\App\Support\MaterialTypeRegistry::bomTable($type))->whereIn('bom_header_id', $bomIds)->delete();
+        }
+        BomHeader::whereIn('id', $bomIds)->delete();
 
         // 验收物料的库存/流水/挂账凭证
         foreach ($materialIds as $id) {
@@ -266,6 +296,6 @@ class AcceptanceSeeder extends Seeder
 
         Customer::where('customer_code', self::CUSTOMER_CODE)->delete();
         Supplier::whereIn('supplier_code', [self::SUPPLIER_A, self::SUPPLIER_B])->delete();
-        Material::whereIn('material_code', $codes)->delete();
+        Material::whereIn('id', $materialIds)->delete();
     }
 }
