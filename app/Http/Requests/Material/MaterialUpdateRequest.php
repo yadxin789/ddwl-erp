@@ -24,6 +24,7 @@ class MaterialUpdateRequest extends FormRequest
             'cost_price' => ['nullable', 'numeric', 'min:0'],
             'status' => ['required', 'in:0,1'],
             'remark' => ['nullable', 'string', 'max:255'],
+            'attributes' => ['nullable', 'array'],
         ];
     }
 }

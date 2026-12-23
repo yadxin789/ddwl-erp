@@ -9,9 +9,13 @@
         <div class="d-flex gap-2">
             @if ($order->status === 'planned')
                 @can('production.release')
-                <form method="POST" action="{{ route('production.orders.release', $order) }}">@csrf <button class="btn btn-sm btn-info">下达工单</button></form>
+                <form method="POST" action="{{ route('production.orders.release', $order) }}">@csrf <button class="btn btn-sm btn-info">下达工单（自动缺料检查）</button></form>
                 @endcan
             @endif
+            @can('production.order.view')
+            <form method="POST" action="{{ route('production.orders.shortage-check', $order) }}">@csrf <button class="btn btn-sm btn-outline-danger">缺料检查</button></form>
+            @endcan
+            <a href="{{ route('production.shortages') }}" class="btn btn-sm btn-outline-secondary">缺料清单</a>
             <a href="{{ route('production.orders') }}" class="btn btn-sm btn-outline-secondary">返回</a>
         </div>
     </div>

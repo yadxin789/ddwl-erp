@@ -44,7 +44,7 @@ return [
             'roles' => ['role_prod_manager'],
             'menu' => [
                 '工作台',
-                '生产工单', '领料单', '库存盘点', '工作中心', '工艺路线', '产能排程', '检验记录', '采购申请', '物料查询',
+                '生产工单', '缺料清单', '领料单', '库存盘点', '工作中心', '工艺路线', '产能排程', '检验记录', '采购申请', '物料查询',
                 '研发项目', '我的任务', '文档审核',
                 '我的待办', '审批中心', '消息通知', '聊天室', '知识库', 'AI 助手', '个人资料',
                 '资料文件', '企业微信绑定', '我的项目列表',
@@ -55,7 +55,7 @@ return [
             'roles' => ['role_prod_leader'],
             'menu' => [
                 '工作台',
-                '生产工单', '领料单', '领料申请', '库存盘点', '物料查询', '库存查询',
+                '生产工单', '缺料清单', '领料单', '领料申请', '库存盘点', '物料查询', '库存查询',
                 '我的待办', '审批中心', '消息通知', '聊天室', '知识库', 'AI 助手', '个人资料',
                 '资料文件', '企业微信绑定', '我的项目列表',
             ],
@@ -231,7 +231,7 @@ return [
             'roles' => ['role_wh_supervisor'],
             'menu' => [
                 '工作台',
-                '库存查询', '库存流水', '盘点单', '收货单', '发货作业', '仓库库位', '库存调整', '物料查询',
+                '库存查询', '库存流水', '盘点单', '收货单', '发货作业', '仓库库位', '库存调整', '物料查询', '仓库物料台账', '物料待审核', '缺料清单',
                 '研发项目', '我的任务', '文档审核',
                 '我的待办', '审批中心', '消息通知', '聊天室', '知识库', 'AI 助手', '个人资料',
                 '资料文件', '企业微信绑定', '我的项目列表',
@@ -242,7 +242,7 @@ return [
             'roles' => ['role_wh_keeper'],
             'menu' => [
                 '工作台',
-                '库存查询', '库存流水', '盘点录入', '收货上架', '发货作业', '领料发料', '库存调整',
+                '库存查询', '库存流水', '盘点录入', '收货上架', '发货作业', '领料发料', '库存调整', '仓库物料台账',
                 '我的待办', '审批中心', '消息通知', '聊天室', '知识库', 'AI 助手', '个人资料',
                 '资料文件', '企业微信绑定', '我的项目列表',
             ],
@@ -456,6 +456,9 @@ return [
         '库存流水' => ['route' => 'inventory.transactions', 'permissions' => ['inventory.transaction.view']],
         '库存调整' => ['route' => 'inventory.adjustments', 'permissions' => ['inventory.adjust']],
         '仓库库位' => ['route' => 'warehouse.index', 'permissions' => ['warehouse.edit', 'warehouse.view']],
+        '仓库物料台账' => ['route' => 'warehouse.materials', 'permissions' => ['warehouse.view', 'inventory.view']],
+        '缺料清单' => ['route' => 'production.shortages', 'permissions' => ['production.order.view', 'warehouse.view', 'purchase.view']],
+        '物料待审核' => ['route' => 'materials.pending', 'permissions' => ['material.approve']],
         '发货作业' => ['route' => 'shipping.index', 'permissions' => ['sales.ship']],
         '收货单' => ['route' => 'purchase.receipts', 'permissions' => ['purchase.view', 'purchase.receive']],
         '收货登记' => ['route' => 'purchase.receipts', 'permissions' => ['purchase.receive']],

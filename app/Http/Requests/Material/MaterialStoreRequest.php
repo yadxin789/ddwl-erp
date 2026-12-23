@@ -23,6 +23,7 @@ class MaterialStoreRequest extends FormRequest
             'rohs_status' => ['nullable', 'integer', 'in:-1,0,1'],
             'cost_price' => ['nullable', 'numeric', 'min:0'],
             'remark' => ['nullable', 'string', 'max:255'],
+            'attributes' => ['nullable', 'array'],
         ];
     }
 }

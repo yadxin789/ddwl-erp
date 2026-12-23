@@ -25,7 +25,9 @@ class ProductionOrderService
 {
     public function __construct(
         protected InventoryService $inventory,
-        protected InventoryAdjustmentService $adjustments
+        protected InventoryAdjustmentService $adjustments,
+        protected BomStructureService $bomStructure,
+        protected ShortageService $shortages
     ) {
     }
 
@@ -52,30 +54,39 @@ class ProductionOrderService
 
     /**
      * 展开 BOM 物料需求（按计划数量 × 单位用量，含损耗）
+     *
+     * 数据来自按物料类型分表的 BOM 明细（BomStructureService），
+     * 与研发、仓库看到的是同一份物料结构。
      */
     public function bomRequirements(ProductionOrder $order): array
     {
-        $bom = BomHeader::with('lines.material')->findOrFail($order->bom_id);
+        $requirements = $this->bomStructure->requirements((int) $order->bom_id);
+        $materials = \App\Models\MasterData\Material::withoutGlobalScopes()
+            ->whereIn('id', array_keys($requirements))
+            ->get()
+            ->keyBy('id');
+
         $req = [];
-        foreach ($bom->lines as $line) {
-            $per = (float) $line->qty_per;
-            $loss = (float) ($line->loss_rate ?? 0) / 100;
-            $qty = round($per * (float) $order->plan_qty * (1 + $loss), 2);
+        foreach ($requirements as $materialId => $row) {
+            $material = $materials->get($materialId);
+            $qty = round((float) $row['qty_per'] * (float) $order->plan_qty, 2);
             $req[] = [
-                'material_id' => $line->material_id,
-                'material_code' => $line->material->material_code ?? '',
-                'material_name' => $line->material->name ?? '',
-                'qty_per' => $per,
+                'material_id' => $materialId,
+                'material_code' => $material->material_code ?? '',
+                'material_name' => $material->name ?? '',
+                'material_type' => $row['type'] ?? null,
+                'qty_per' => (float) $row['qty_per'],
                 'required_qty' => $qty,
             ];
         }
+
         return $req;
     }
 
     public function release(int $orderId): ProductionOrder
     {
         Log::info('下达生产工单', ['user_id' => Auth::id(), 'order_id' => $orderId]);
-        return DB::transaction(function () use ($orderId) {
+        $order = DB::transaction(function () use ($orderId) {
             $order = ProductionOrder::findOrFail($orderId);
             if ($order->status !== ProductionOrderStatus::Planned->value) {
                 throw new \DomainException("工单状态 {$order->status} 不能下达");
@@ -83,6 +94,16 @@ class ProductionOrderService
             $order->update(['status' => ProductionOrderStatus::Released->value]);
             return $order;
         });
+
+        // 下达即做缺料检查：缺料自动生成清单并报警（不阻断下达，车间可边备料边生产）
+        try {
+            $shortage = $this->shortages->checkForOrder($order);
+            Log::info('生产工单下达缺料检查', ['order_id' => $order->id, 'shortage_id' => $shortage?->id]);
+        } catch (\Throwable $e) {
+            Log::warning('生产工单缺料检查失败', ['order_id' => $order->id, 'error' => $e->getMessage()]);
+        }
+
+        return $order;
     }
 
     /**

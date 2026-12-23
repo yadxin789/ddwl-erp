@@ -33,7 +33,7 @@ class RoleSeeder extends Seeder
                 'permissions' => [
                     'warehouse.view', 'warehouse.create', 'warehouse.edit',
                     'inventory.view', 'inventory.operate', 'inventory.adjust', 'inventory.audit', 'inventory.transaction.view',
-                    'material.list', 'material.read',
+                    'material.list', 'material.read', 'material.approve',
                     'bom.view',
                     'quality.inspection.view', 'quality.template.view', 'quality.defect.view',
                     'purchase.view', 'purchase.receive',
@@ -74,7 +74,7 @@ class RoleSeeder extends Seeder
             'engineer' => [
                 'label' => '工程师',
                 'permissions' => [
-                    'material.list', 'material.read', 'material.create', 'material.edit', 'material.import',
+                    'material.list', 'material.read', 'material.create', 'material.edit', 'material.import', 'material.approve',
                     'material.mpn.view', 'material.mpn.create', 'material.mpn.edit',
                     'bom.view', 'bom.create', 'bom.edit', 'bom.import',
                     'inventory.view',

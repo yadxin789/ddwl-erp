@@ -12,8 +12,12 @@ class BomImportRow extends Model
 
     protected $fillable = [
         'import_id', 'row_no', 'raw_mpn', 'raw_name', 'raw_spec', 'raw_qty',
-        'raw_ref_des', 'raw_manufacturer', 'matched_material_id', 'match_status',
-        'action', 'new_material_request_id', 'error_message',
+        'raw_ref_des', 'raw_manufacturer', 'material_type', 'raw_payload',
+        'matched_material_id', 'match_status', 'action', 'new_material_request_id', 'error_message',
+    ];
+
+    protected $casts = [
+        'raw_payload' => 'array',
     ];
 
     public function import(): BelongsTo

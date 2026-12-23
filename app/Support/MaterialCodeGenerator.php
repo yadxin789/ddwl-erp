@@ -44,6 +44,13 @@ class MaterialCodeGenerator
 
             $next = $seq->current_seq + 1;
 
+            // 自愈：历史数据可能是人工/导入写入的编码，序号表没跟上，
+            // 这里取"序号表"与"库内已有最大流水号"的较大者，避免撞码
+            $existingMax = self::maxExistingSeq($categoryCode);
+            if ($existingMax >= $next) {
+                $next = $existingMax + 1;
+            }
+
             // 跳过含禁用字符的流水号
             while (self::containsExcludedChar($next)) {
                 $next++;
@@ -53,6 +60,26 @@ class MaterialCodeGenerator
 
             return $categoryCode . str_pad((string) $next, $seq->seq_length, '0', STR_PAD_LEFT);
         });
+    }
+
+    /**
+     * 库内该大类已有的最大数字流水号（如 EL000005 → 5）
+     */
+    private static function maxExistingSeq(string $categoryCode): int
+    {
+        $max = 0;
+        $codes = DB::table('materials')
+            ->where('material_code', 'like', $categoryCode . '%')
+            ->pluck('material_code');
+
+        foreach ($codes as $code) {
+            $suffix = substr((string) $code, strlen($categoryCode));
+            if ($suffix !== '' && ctype_digit($suffix)) {
+                $max = max($max, (int) $suffix);
+            }
+        }
+
+        return $max;
     }
 
     /**

@@ -86,6 +86,11 @@ Route::middleware(['auth', \App\Http\Middleware\SetTenantContext::class])->group
         Route::get('/materials/{material}/edit', [MaterialController::class, 'edit'])->name('materials.edit');
         Route::put('/materials/{material}', [MaterialController::class, 'update'])->name('materials.update');
     });
+    Route::middleware('permission:material.approve')->group(function () {
+        Route::get('/materials/pending', [MaterialController::class, 'pending'])->name('materials.pending');
+        Route::post('/materials/{material}/approve', [MaterialController::class, 'approve'])->name('materials.approve');
+        Route::post('/materials/{material}/reject', [MaterialController::class, 'reject'])->name('materials.reject');
+    });
 
     Route::middleware('permission:customer.view')->group(function () {
         Route::get('/customers', [CustomerController::class, 'index'])->name('customers.index');
@@ -133,6 +138,12 @@ Route::middleware(['auth', \App\Http\Middleware\SetTenantContext::class])->group
     });
     Route::middleware('permission:bom.approve')->group(function () {
         Route::post('/bom/{bom}/approve', [BomImportController::class, 'approve'])->name('bom.approve');
+        Route::post('/bom/{bom}/stock-check', [BomController::class, 'stockCheck'])->name('bom.stockcheck');
+    });
+    Route::middleware('permission:bom.edit')->group(function () {
+        Route::post('/bom/{bom}/lines', [BomController::class, 'storeLine'])->name('bom.lines.store');
+        Route::delete('/bom/{bom}/lines/{type}/{line}', [BomController::class, 'destroyLine'])
+            ->whereNumber('line')->name('bom.lines.destroy');
     });
 
     // 销售管理
@@ -206,6 +217,14 @@ Route::middleware(['auth', \App\Http\Middleware\SetTenantContext::class])->group
         Route::get('/production/orders', [ProductionController::class, 'orders'])->name('production.orders');
         Route::get('/production/orders/{order}', [ProductionController::class, 'orderShow'])->whereNumber('order')->name('production.orders.show');
     });
+    // 缺料清单：生产/仓储/采购都能查（BOM 齐套缺口）
+    Route::middleware('permission:production.order.view|warehouse.view|purchase.view')->group(function () {
+        Route::get('/production/shortages', [ProductionController::class, 'shortages'])->name('production.shortages');
+        Route::get('/production/shortages/{shortage}', [ProductionController::class, 'shortageShow'])->whereNumber('shortage')->name('production.shortages.show');
+    });
+    Route::middleware('permission:production.order.view')->group(function () {
+        Route::post('/production/orders/{order}/shortage-check', [ProductionController::class, 'shortageCheck'])->name('production.orders.shortage-check');
+    });
     // 领料发料页：生产岗看记录、仓管按 production.issue 发料（v1.3 §4.22）
     Route::middleware('permission:production.issue|production.view')->group(function () {
         Route::get('/production/issues', [ProductionController::class, 'issues'])->name('production.issues');
@@ -260,6 +279,7 @@ Route::middleware(['auth', \App\Http\Middleware\SetTenantContext::class])->group
     // G3 仓库库位（仓储岗）
     Route::middleware('permission:warehouse.view')->group(function () {
         Route::get('/warehouse', [WarehouseController::class, 'index'])->name('warehouse.index');
+        Route::get('/warehouse/materials', [WarehouseController::class, 'materials'])->name('warehouse.materials');
     });
     Route::middleware('permission:warehouse.edit')->group(function () {
         Route::post('/warehouse/locations', [WarehouseController::class, 'locationStore'])->name('warehouse.locations.store');

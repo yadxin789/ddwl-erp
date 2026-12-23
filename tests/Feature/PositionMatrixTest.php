@@ -60,8 +60,21 @@ class PositionMatrixTest extends TestCase
             if ($nav['home']) {
                 $sharedNames[] = $nav['home']['name'];   // 工作台是共享首项，归入 home 分组
             }
-            $this->assertSame([], array_values(array_diff($shared, $sharedNames)),
-                "{$username} 共享菜单缺项：" . implode('、', array_diff($shared, $sharedNames)));
+
+            // 研发入口与共享入口重叠时，NavigationService 只保留业务入口
+            // （研发项目 / 我的任务 已覆盖 我的项目列表 / 我的待办），
+            // 这里按同一规则计算期望值，避免把有意的去重当成缺项。
+            $expectedShared = $shared;
+            $businessNames = array_column($nav['business'], 'name');
+            if (in_array('研发项目', $businessNames, true)) {
+                $expectedShared = array_values(array_diff($expectedShared, ['我的项目列表']));
+            }
+            if (in_array('我的任务', $businessNames, true)) {
+                $expectedShared = array_values(array_diff($expectedShared, ['我的待办']));
+            }
+
+            $this->assertSame([], array_values(array_diff($expectedShared, $sharedNames)),
+                "{$username} 共享菜单缺项：" . implode('、', array_diff($expectedShared, $sharedNames)));
 
             // 打开本岗菜单里的每个页面
             $menuUrls = [];
@@ -95,10 +108,10 @@ class PositionMatrixTest extends TestCase
                 'denied' => $denied,
             ];
 
-            // 侧边栏实渲染：11 项共享菜单全部出现在 HTML 里
+            // 侧边栏实渲染：除被去重的共享入口外，其余共享菜单都出现在 HTML 里
             $home = $this->get('/');
             $home->assertOk();
-            foreach ($shared as $name) {
+            foreach ($expectedShared as $name) {
                 $home->assertSee($name, false);
             }
         }

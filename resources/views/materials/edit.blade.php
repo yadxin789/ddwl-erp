@@ -11,14 +11,16 @@
             @method('PUT')
             <div class="row g-3">
                 <div class="col-md-6">
-                    <label class="form-label">物料大类 <span class="text-danger">*</span></label>
-                    <select name="category_code" class="form-select" required>
+                    <label class="form-label">物料大类</label>
+                    <select class="form-select" disabled>
                         @foreach ($categories as $cat)
                             <option value="{{ $cat->category_code }}" @selected($material->category_code === $cat->category_code)>
                                 {{ $cat->category_code }} {{ $cat->category_name }}
                             </option>
                         @endforeach
                     </select>
+                    <input type="hidden" name="category_code" value="{{ $material->category_code }}">
+                    <div class="form-text">物料大类/类型建档后不可更改（料号与属性表已绑定）</div>
                 </div>
                 <div class="col-md-6">
                     <label class="form-label">物料中类</label>
@@ -63,6 +65,11 @@
                     <label class="form-label">备注</label>
                     <textarea name="remark" class="form-control" rows="2">{{ $material->remark }}</textarea>
                 </div>
+
+                @include('materials._type_fields', [
+                    'values' => $profile,
+                    'formType' => \App\Support\MaterialTypeRegistry::forMaterial($material),
+                ])
             </div>
             <div class="mt-4 d-flex gap-2">
                 <button class="btn btn-primary"><i class="fa-solid fa-floppy-disk me-1"></i>保存</button>

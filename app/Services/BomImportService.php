@@ -8,10 +8,11 @@ use App\Enums\BomStatus;
 use App\Models\Bom\BomHeader;
 use App\Models\Bom\BomImport;
 use App\Models\Bom\BomImportRow;
-use App\Models\Bom\BomLine;
 use App\Models\MasterData\Material;
 use App\Models\MasterData\MaterialMpn;
-use App\Support\MaterialCodeGenerator;
+use App\Support\BomImport\ImportProfile;
+use App\Support\BomImport\ProfileRegistry;
+use App\Support\MaterialTypeRegistry;
 use App\Support\NumberGenerator;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Auth;
@@ -20,29 +21,47 @@ use Illuminate\Support\Facades\Log;
 use Maatwebsite\Excel\Facades\Excel;
 
 /**
- * BOM Excel 导入服务
- * 流程：上传 → 解析（列映射）→ MPN 三态匹配 → 预览 → 确认（写 draft BOM）→ 审核（approved）
- * MPN 匹配规则：
- *   - 精确 1 条 → matched（自动带出内部料号）
- *   - 匹配多条 → multiple（候选人工选择）
- *   - 匹配 0 条 → unmatched → 自动生成新料号申请（不允许跳过）
+ * BOM 导入（设计软件原生 BOM 直导）
+ *
+ * 流程：上传 → 识别设计软件（Altium/KiCad/OrCAD/PADS/立创EDA/SolidWorks/通用）
+ *      → 列映射 → 匹配料号 → 按物料类型分组（落分表）→ 确认生成 draft BOM
+ *      → 审核通过时自动做齐套检查。
+ *
+ * 未匹配的料号在确认导入时自动建档（approval_status=pending），
+ * 由研发/仓库负责人在"物料待审核"中审批。
  */
 class BomImportService
 {
+    public function __construct(
+        protected BomClassifier $classifier,
+        protected BomStructureService $structure,
+        protected MaterialService $materials,
+        protected BomReadinessService $readiness
+    ) {
+    }
+
     /**
-     * 解析 Excel：读取 + MPN 匹配 + 落库导入任务与临时行
+     * 解析 BOM 文件
      *
-     * @param UploadedFile $file Excel 文件
-     * @param int $productMaterialId 目标成品料号 ID
-     * @param array $columnMap 列映射 ['mpn' => '列名', 'qty' => ..., 'name' => ..., 'spec' => ..., 'ref_des' => ..., 'manufacturer' => ...]
+     * @param  array<string, string>  $columnMap  手动列映射（规范字段 => 表头文字），可为空走自动识别
      */
-    public function parseExcel(UploadedFile $file, int $productMaterialId, array $columnMap): BomImport
-    {
-        Log::info('BOM Excel 导入解析', ['user_id' => Auth::id(), 'product_material_id' => $productMaterialId, 'file' => $file->getClientOriginalName()]);
-        // 校验目标成品
+    public function parseExcel(
+        UploadedFile $file,
+        int $productMaterialId,
+        array $columnMap = [],
+        ?string $profileKey = null,
+        ?string $typeHint = null
+    ): BomImport {
+        Log::info('BOM 导入解析', [
+            'user_id' => Auth::id(),
+            'product_material_id' => $productMaterialId,
+            'file' => $file->getClientOriginalName(),
+            'profile' => $profileKey,
+            'type_hint' => $typeHint,
+        ]);
+
         $product = Material::findOrFail($productMaterialId);
 
-        // 文件扩展名校验
         $ext = strtolower($file->getClientOriginalExtension());
         if (! in_array($ext, ['xls', 'xlsx', 'csv'], true)) {
             throw new \InvalidArgumentException('仅支持 xls/xlsx/csv 格式的 BOM 文件');
@@ -51,33 +70,48 @@ class BomImportService
             throw new \InvalidArgumentException('文件不能超过 20MB');
         }
 
-        // 读取 Excel 全部数据（首行为表头）
         $rows = Excel::toArray(new \stdClass(), $file)[0] ?? [];
         if (count($rows) < 2) {
-            throw new \InvalidArgumentException('Excel 文件没有数据行');
+            throw new \InvalidArgumentException('文件没有数据行');
         }
 
-        // 表头 → 列索引映射
-        $header = array_map(fn ($v) => trim((string) $v), $rows[0]);
-        $colIdx = [];
-        foreach ($columnMap as $field => $colName) {
-            if (! $colName) {
+        $headers = array_map(fn ($v) => trim((string) $v), $rows[0]);
+        $profile = $profileKey ? ProfileRegistry::get($profileKey) : ProfileRegistry::detect($headers);
+        $map = $profile->mapHeaders($headers)['map'];
+
+        // 手动映射优先（表头文字精确匹配）
+        foreach ($columnMap as $field => $headerName) {
+            if (! $headerName) {
                 continue;
             }
-            $found = array_search(trim($colName), $header, true);
-            if ($found === false) {
-                throw new \InvalidArgumentException("列映射失败：找不到列 {$colName}");
+            $field = $field === 'ref_des' ? 'designator' : $field;
+            $index = array_search(trim((string) $headerName), $headers, true);
+            if ($index === false) {
+                throw new \InvalidArgumentException("列映射失败：找不到列 {$headerName}");
             }
-            $colIdx[$field] = $found;
+            $map[$field] = $headers[$index];
         }
 
-        // 创建导入任务
-        $import = DB::transaction(function () use ($file, $product, $rows, $colIdx) {
+        if (! isset($map['name']) && ! isset($map['mpn']) && ! isset($map['material_code'])) {
+            throw new \InvalidArgumentException('未识别到名称/料号列，请手动指定列映射或检查表头');
+        }
+
+        $colIndex = [];
+        foreach ($map as $field => $header) {
+            $index = array_search($header, $headers, true);
+            if ($index !== false) {
+                $colIndex[$field] = $index;
+            }
+        }
+
+        return DB::transaction(function () use ($file, $product, $rows, $colIndex, $profile, $typeHint) {
             $import = BomImport::create([
                 'import_no' => NumberGenerator::generate('bom_import'),
                 'file_name' => $file->getClientOriginalName(),
                 'file_path' => 'uploads/bom/' . now()->format('YmdHis') . '_' . $file->getClientOriginalName(),
                 'product_material_id' => $product->id,
+                'source_tool' => $profile->tool,
+                'profile_key' => $profile->key,
                 'total_rows' => count($rows) - 1,
                 'status' => BomImportStatus::Uploaded->value,
                 'created_by' => Auth::id() ?? 0,
@@ -88,21 +122,30 @@ class BomImportService
 
             foreach ($rows as $idx => $row) {
                 if ($idx === 0) {
-                    continue; // 跳过表头
+                    continue;
                 }
+
                 $row = array_values($row);
+                $payload = [];
+                foreach ($colIndex as $field => $col) {
+                    $payload[$field] = $this->clean($row[$col] ?? null);
+                }
+                $payload = array_filter($payload, fn ($v) => $v !== null && $v !== '');
+                if ($payload === []) {
+                    continue;
+                }
+                if (! isset($payload['name']) && ! isset($payload['mpn']) && ! isset($payload['material_code'])) {
+                    continue;
+                }
 
-                $rawMpn = $this->cell($row, $colIdx, 'mpn');
-                $rawName = $this->cell($row, $colIdx, 'name');
-                $rawSpec = $this->cell($row, $colIdx, 'spec');
-                $rawQty = $this->cell($row, $colIdx, 'qty');
-                $rawRefDes = $this->cell($row, $colIdx, 'ref_des');
-                $rawManufacturer = $this->cell($row, $colIdx, 'manufacturer');
+                $qty = $this->toNumber($payload['qty'] ?? 1);
+                if ($qty <= 0) {
+                    $qty = 1;
+                }
 
-                // MPN 三态匹配
-                [$matchStatus, $matchedMaterialId, $message] = $this->matchMpn($rawMpn, $rawManufacturer);
+                $classified = $this->classifier->classify($payload, $profile, $typeHint, $payload['name'] ?? null);
+                [$matchStatus, $matchedMaterialId, $message] = $this->matchMaterial($payload, $classified['category']);
 
-                $action = ($matchStatus === BomMatchStatus::Matched->value) ? 'import' : 'new_material';
                 if ($matchStatus === BomMatchStatus::Matched->value) {
                     $success++;
                 } else {
@@ -112,15 +155,17 @@ class BomImportService
                 BomImportRow::create([
                     'import_id' => $import->id,
                     'row_no' => $idx + 1,
-                    'raw_mpn' => $rawMpn,
-                    'raw_name' => $rawName,
-                    'raw_spec' => $rawSpec,
-                    'raw_qty' => $rawQty,
-                    'raw_ref_des' => $rawRefDes,
-                    'raw_manufacturer' => $rawManufacturer,
+                    'raw_mpn' => $payload['mpn'] ?? null,
+                    'raw_name' => $payload['name'] ?? null,
+                    'raw_spec' => $payload['spec'] ?? null,
+                    'raw_qty' => $qty,
+                    'raw_ref_des' => $payload['designator'] ?? null,
+                    'raw_manufacturer' => $payload['manufacturer'] ?? null,
+                    'material_type' => $classified['type'],
+                    'raw_payload' => $payload,
                     'matched_material_id' => $matchedMaterialId,
                     'match_status' => $matchStatus,
-                    'action' => $action,
+                    'action' => $matchStatus === BomMatchStatus::Matched->value ? 'import' : 'new_material',
                     'error_message' => $message,
                 ]);
             }
@@ -133,56 +178,24 @@ class BomImportService
 
             return $import;
         });
-
-        return $import;
     }
 
     /**
-     * MPN 匹配：精确 1 条 matched；多条 multiple；0 条 unmatched
-     */
-    private function matchMpn(?string $mpn, ?string $manufacturer): array
-    {
-        if (! $mpn) {
-            return [BomMatchStatus::Unmatched->value, null, '缺少 MPN'];
-        }
-
-        $query = MaterialMpn::query()->whereRaw('LOWER(mpn) = ?', [mb_strtolower(trim($mpn))]);
-        if ($manufacturer) {
-            $query->whereRaw('LOWER(manufacturer) = ?', [mb_strtolower(trim($manufacturer))]);
-        }
-
-        $matches = $query->get();
-
-        return match (true) {
-            $matches->count() === 1 => [BomMatchStatus::Matched->value, $matches->first()->material_id, null],
-            $matches->count() > 1 => [BomMatchStatus::Multiple->value, null, '匹配到多个物料，请人工选择'],
-            default => [BomMatchStatus::Unmatched->value, null, '无匹配 MPN，需申请新料号'],
-        };
-    }
-
-    /**
-     * 确认导入：所有行必须为 import 动作（matched），写 bom_headers(draft) + bom_lines
-     * 存在 unmatched/multiple 行时阻塞，提示先处理
+     * 确认导入：按物料类型分组写入分表，未匹配料号自动建档（待审核）
      */
     public function confirm(int $importId): BomHeader
     {
         Log::info('确认 BOM 导入', ['user_id' => Auth::id(), 'import_id' => $importId]);
+
         return DB::transaction(function () use ($importId) {
-            $import = BomImport::with('rows')->findOrFail($importId);
+            $import = BomImport::with(['rows', 'product'])->findOrFail($importId);
 
             if (! in_array($import->status, [BomImportStatus::Parsed->value, BomImportStatus::Imported->value], true)) {
                 throw new \DomainException("当前导入状态 {$import->status} 不允许确认");
             }
 
-            // 校验未匹配行
-            $unresolved = $import->rows->whereIn('action', ['new_material'])->whereNull('new_material_request_id');
-            if ($unresolved->isNotEmpty()) {
-                throw new \DomainException("存在 {$unresolved->count()} 行未匹配（新料号未申请完成），不允许确认导入");
-            }
+            $product = $import->product ?: Material::findOrFail($import->product_material_id);
 
-            $product = Material::findOrFail($import->product_material_id);
-
-            // 生成 BOM 编号：BOM-{产品料号}-V1.0（唯一）
             $bomCode = 'BOM-' . $product->material_code . '-V1.0';
             if (BomHeader::where('bom_code', $bomCode)->exists()) {
                 throw new \DomainException("该产品的 BOM 已存在：{$bomCode}，请走版本升级流程");
@@ -193,45 +206,65 @@ class BomImportService
                 'product_material_id' => $product->id,
                 'version' => 'V1.0',
                 'status' => BomStatus::Draft->value,
+                'readiness' => 'unknown',
                 'created_by' => Auth::id() ?? 0,
             ]);
 
-            $sort = 0;
+            $rowsByType = [];
+            $imported = 0;
+
             foreach ($import->rows as $row) {
-                if ($row->action !== 'import' || ! $row->matched_material_id) {
-                    continue;
+                $type = $row->material_type ?: 'electronic';
+                if (! MaterialTypeRegistry::has($type)) {
+                    $type = 'electronic';
                 }
-                BomLine::create([
-                    'bom_header_id' => $bom->id,
-                    'parent_material_id' => $product->id,
-                    'material_id' => $row->matched_material_id,
-                    'qty_per' => (float) ($row->raw_qty ?: 1),
-                    'unit' => 'PCS',
-                    'ref_des' => $row->raw_ref_des,
-                    'loss_rate' => 0,
-                    'is_alternative' => 0,
-                    'sort_order' => $sort,
-                ]);
-                $sort++;
+
+                $materialId = $row->matched_material_id;
+                if (! $materialId) {
+                    $material = $this->createMaterialFromRow($row, $type);
+                    $materialId = $material->id;
+                    $row->update([
+                        'matched_material_id' => $material->id,
+                        'action' => 'import',
+                        'match_status' => BomMatchStatus::Manual->value,
+                        'new_material_request_id' => $material->id,
+                        'error_message' => "已自动建档：{$material->material_code}（待审核）",
+                    ]);
+                }
+
+                $payload = (array) ($row->raw_payload ?? []);
+                $rowsByType[$type][] = array_merge(
+                    $this->lineData($type, $payload, $import->source_tool),
+                    [
+                        'material_id' => $materialId,
+                        'qty' => (float) ($row->raw_qty ?: 1),
+                        'unit' => $payload['unit'] ?? 'PCS',
+                        'remark' => $payload['remark'] ?? null,
+                    ]
+                );
+                $imported++;
             }
+
+            $this->structure->replaceAll($bom, $rowsByType);
 
             $import->update([
                 'status' => BomImportStatus::Imported->value,
-                'success_rows' => $sort,
-                'error_rows' => $import->error_rows,
+                'success_rows' => $imported,
+                'error_rows' => 0,
             ]);
 
-            return $bom;
+            return $bom->refresh();
         });
     }
 
     /**
-     * BOM 审核：draft → approved；已审核不可改
+     * BOM 审核：draft → approved，并自动做一次齐套检查（需求 4）
      */
     public function approve(int $bomId): BomHeader
     {
         Log::info('BOM 审核通过', ['user_id' => Auth::id(), 'bom_id' => $bomId]);
-        return DB::transaction(function () use ($bomId) {
+
+        $bom = DB::transaction(function () use ($bomId) {
             $bom = BomHeader::findOrFail($bomId);
 
             if ($bom->status !== BomStatus::Draft->value) {
@@ -246,65 +279,239 @@ class BomImportService
 
             return $bom;
         });
+
+        // 齐套检查不阻断审批：查库存、仓库自动补建库存卡、通知相关岗位
+        try {
+            $this->readiness->check($bom->refresh(), 'approve');
+        } catch (\Throwable $e) {
+            Log::warning('BOM 审核后齐套检查失败', ['bom_id' => $bom->id, 'error' => $e->getMessage()]);
+        }
+
+        return $bom->refresh();
     }
 
     /**
-     * 为未匹配行生成新料号申请（status=0 待审核的物料）
+     * 单行为未匹配料号手工建档（保留旧入口）
      */
     public function createNewMaterialRequest(int $rowId, ?string $categoryCode = null): BomImportRow
     {
-        Log::info('生成新料号申请', ['user_id' => Auth::id(), 'row_id' => $rowId, 'category_code' => $categoryCode]);
+        Log::info('新料号建档', ['user_id' => Auth::id(), 'row_id' => $rowId, 'category_code' => $categoryCode]);
+
         return DB::transaction(function () use ($rowId, $categoryCode) {
             $row = BomImportRow::findOrFail($rowId);
 
-            if ($row->match_status !== BomMatchStatus::Unmatched->value) {
-                throw new \DomainException("该行匹配状态为 {$row->match_status}，无需申请新料号");
-            }
-            if ($row->new_material_request_id) {
+            if ($row->new_material_request_id && $row->matched_material_id) {
                 return $row;
             }
 
-            $categoryCode = $categoryCode ?? 'EL'; // 默认电子元器件，可按需调整
-            $material = Material::create([
-                'material_code' => MaterialCodeGenerator::generate($categoryCode),
-                'category_code' => $categoryCode,
-                'name' => $row->raw_name ?: ($row->raw_mpn ?: '待确认物料'),
-                'spec' => $row->raw_spec ?: ($row->raw_mpn ?: ''),
-                'unit' => 'PCS',
-                'status' => 0, // 待审核
-            ]);
-
-            // 若申请单里有 MPN，直接建 MPN 关联
-            if ($row->raw_mpn) {
-                MaterialMpn::create([
-                    'material_id' => $material->id,
-                    'mpn' => $row->raw_mpn,
-                    'manufacturer' => $row->raw_manufacturer,
-                    'is_primary' => 1,
-                    'is_alternative' => 0,
-                    'approved_by' => 'pending',
-                ]);
+            $type = $row->material_type ?: MaterialTypeRegistry::forCategory($categoryCode);
+            if ($categoryCode && MaterialTypeRegistry::forCategory($categoryCode) !== $type) {
+                $type = MaterialTypeRegistry::forCategory($categoryCode);
             }
+
+            $material = $this->createMaterialFromRow($row, $type, $categoryCode);
 
             $row->update([
                 'matched_material_id' => $material->id,
                 'action' => 'import',
                 'match_status' => BomMatchStatus::Manual->value,
                 'new_material_request_id' => $material->id,
-                'error_message' => "新料号申请已生成：{$material->material_code}（待审核）",
+                'error_message' => "新料号已建档：{$material->material_code}（待审核）",
             ]);
 
             return $row;
         });
     }
 
-    private function cell(array $row, array $colIdx, string $field): ?string
+    /* --------------------------- 内部方法 --------------------------- */
+
+    private function createMaterialFromRow(BomImportRow $row, string $type, ?string $categoryCode = null): Material
     {
-        if (! isset($colIdx[$field])) {
+        $payload = (array) ($row->raw_payload ?? []);
+        $category = $categoryCode
+            ?: ($this->classifier->categoryFromText((string) ($payload['category'] ?? '')) ?? null)
+            ?: (MaterialTypeRegistry::categoriesFor($type)[0] ?? 'EL');
+
+        // 类型与大类必须一致
+        if (MaterialTypeRegistry::forCategory($category) !== $type) {
+            $category = MaterialTypeRegistry::categoriesFor($type)[0] ?? 'EL';
+        }
+
+        $material = $this->materials->create([
+            'category_code' => $category,
+            'material_type' => $type,
+            'name' => $row->raw_name ?: ($row->raw_mpn ?: '待确认物料'),
+            'spec' => $row->raw_spec ?: ($row->raw_mpn ?: ''),
+            'unit' => $payload['unit'] ?? 'PCS',
+            'attributes' => $this->attributesFor($type, $payload),
+            'remark' => 'BOM 导入自动建档',
+        ], true);
+
+        if (! empty($row->raw_mpn)) {
+            MaterialMpn::create([
+                'material_id' => $material->id,
+                'mpn' => $row->raw_mpn,
+                'manufacturer' => $row->raw_manufacturer,
+                'is_primary' => 1,
+                'is_alternative' => 0,
+                'approved_by' => 'pending',
+            ]);
+        }
+
+        return $material;
+    }
+
+    /** 导入字段 → 类型属性字段 */
+    private function attributesFor(string $type, array $payload): array
+    {
+        $map = match ($type) {
+            'electronic' => [
+                'mpn' => 'mpn', 'manufacturer' => 'manufacturer', 'footprint' => 'footprint',
+                'value' => 'name', 'mount_type' => 'mount_type', 'datasheet' => 'datasheet',
+                'tolerance' => 'tolerance', 'supplier_part_no' => 'supplier',
+            ],
+            'structural' => [
+                'drawing_no' => 'drawing_no', 'revision' => 'revision', 'material' => 'material',
+                'surface' => 'surface', 'process' => 'process', 'weight_g' => 'weight',
+                'dimensions' => 'dimensions', 'tolerance' => 'tolerance',
+            ],
+            'pcb' => [
+                'board_size' => 'dimensions', 'layers' => 'layers', 'surface_finish' => 'surface',
+            ],
+            'packaging' => [
+                'material' => 'material', 'dimensions' => 'dimensions', 'print_content' => 'print_content',
+            ],
+            'consumable' => [
+                'brand' => 'manufacturer', 'model' => 'name',
+            ],
+            'assembly' => [
+                'model' => 'name',
+            ],
+            default => [],
+        };
+
+        $attributes = [];
+        foreach ($map as $attributeKey => $payloadKey) {
+            if (! empty($payload[$payloadKey])) {
+                $value = $payload[$payloadKey];
+                if (in_array($attributeKey, ['layers'], true) && is_numeric($value)) {
+                    $value = (int) $value;
+                }
+                if (in_array($attributeKey, ['weight_g'], true) && is_numeric($value)) {
+                    $value = (float) $value;
+                }
+                $attributes[$attributeKey] = $value;
+            }
+        }
+
+        return $attributes;
+    }
+
+    /** 导入字段 → BOM 明细行字段 */
+    private function lineData(string $type, array $payload, ?string $tool = null): array
+    {
+        return match ($type) {
+            'electronic' => array_filter([
+                'designator' => $payload['designator'] ?? null,
+                'side' => $payload['side'] ?? null,
+                'mount_type' => $payload['mount_type'] ?? null,
+                'source_tool' => $tool,
+            ], fn ($v) => $v !== null && $v !== ''),
+            'structural' => array_filter([
+                'assemble_position' => $payload['assemble_position'] ?? null,
+                'drawing_rev' => $payload['revision'] ?? null,
+            ], fn ($v) => $v !== null && $v !== ''),
+            'pcb' => array_filter([
+                'panel_position' => $payload['panel_position'] ?? null,
+                'panel_qty' => isset($payload['panel_qty']) && is_numeric($payload['panel_qty']) ? (int) $payload['panel_qty'] : null,
+            ], fn ($v) => $v !== null && $v !== ''),
+            'packaging' => array_filter([
+                'pack_level' => $payload['pack_level'] ?? null,
+            ], fn ($v) => $v !== null && $v !== ''),
+            'consumable' => array_filter([
+                'process_step' => $payload['process_step'] ?? null,
+            ], fn ($v) => $v !== null && $v !== ''),
+            'assembly' => array_filter([
+                'sub_bom_code' => $payload['sub_bom_code'] ?? null,
+                'assemble_step' => $payload['assemble_step'] ?? null,
+            ], fn ($v) => $v !== null && $v !== ''),
+            default => [],
+        };
+    }
+
+    /** 料号匹配：内部编码 → MPN → 图号 → 名称+规格 */
+    private function matchMaterial(array $payload, string $categoryCode): array
+    {
+        if (! empty($payload['material_code'])) {
+            $material = Material::withoutGlobalScopes()
+                ->where('material_code', trim($payload['material_code']))
+                ->first();
+            if ($material) {
+                return [BomMatchStatus::Matched->value, $material->id, '按物料编码匹配'];
+            }
+        }
+
+        if (! empty($payload['mpn'])) {
+            $query = MaterialMpn::withoutGlobalScopes()
+                ->whereRaw('LOWER(mpn) = ?', [mb_strtolower(trim($payload['mpn']))]);
+
+            if (! empty($payload['manufacturer'])) {
+                $query->whereRaw('LOWER(manufacturer) = ?', [mb_strtolower(trim($payload['manufacturer']))]);
+            }
+
+            $matches = $query->get();
+            if ($matches->count() === 1) {
+                return [BomMatchStatus::Matched->value, $matches->first()->material_id, '按 MPN 匹配'];
+            }
+            if ($matches->count() > 1) {
+                return [BomMatchStatus::Multiple->value, null, '匹配到多个物料，请人工选择'];
+            }
+        }
+
+        if (! empty($payload['drawing_no'])) {
+            $rows = DB::table('material_structural as s')
+                ->join('materials as m', 'm.id', '=', 's.material_id')
+                ->where('s.drawing_no', trim($payload['drawing_no']))
+                ->pluck('s.material_id');
+
+            if ($rows->count() === 1) {
+                return [BomMatchStatus::Matched->value, (int) $rows->first(), '按图号匹配'];
+            }
+            if ($rows->count() > 1) {
+                return [BomMatchStatus::Multiple->value, null, '图号匹配到多个物料，请人工选择'];
+            }
+        }
+
+        if (! empty($payload['name'])) {
+            $query = Material::withoutGlobalScopes()->where('name', trim($payload['name']));
+            if (! empty($payload['spec'])) {
+                $query->where('spec', trim($payload['spec']));
+            }
+            $matches = $query->limit(3)->get();
+            if ($matches->count() === 1) {
+                return [BomMatchStatus::Matched->value, $matches->first()->id, '按名称/规格匹配'];
+            }
+        }
+
+        return [BomMatchStatus::Unmatched->value, null, '无匹配物料，确认导入时自动建档（待审核）'];
+    }
+
+    private function clean(mixed $value): ?string
+    {
+        if ($value === null) {
             return null;
         }
-        $v = $row[$colIdx[$field]] ?? null;
+        $value = trim((string) $value);
 
-        return ($v === null) ? null : trim((string) $v);
+        return $value === '' ? null : $value;
+    }
+
+    private function toNumber(mixed $value): float
+    {
+        if ($value === null || $value === '') {
+            return 1.0;
+        }
+
+        return (float) preg_replace('/[^0-9.\-]/', '', (string) $value);
     }
 }

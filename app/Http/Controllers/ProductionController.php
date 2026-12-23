@@ -8,18 +8,21 @@ use App\Models\Bom\BomHeader;
 use App\Models\Inventory\Warehouse;
 use App\Models\MasterData\Material;
 use App\Models\Production\MaterialIssue;
+use App\Models\Production\MaterialShortage;
 use App\Models\Production\ProductionOrder;
 use App\Models\Production\ProductionOperationLog;
 use App\Models\Production\Routing;
 use App\Models\Production\Stocktake;
 use App\Models\Production\WorkCenter;
 use App\Services\ProductionOrderService;
+use App\Services\ShortageService;
 use Illuminate\Http\Request;
 
 class ProductionController extends Controller
 {
     public function __construct(
-        protected ProductionOrderService $service
+        protected ProductionOrderService $service,
+        protected ShortageService $shortages
     ) {
     }
 
@@ -37,8 +40,7 @@ class ProductionController extends Controller
 
     public function orderCreate()
     {
-        $products = Material::where('status', 1)->whereIn('material_code', ['FG', 'SM'])
-            ->orWhere('material_code', 'like', 'FG%')->orWhere('material_code', 'like', 'SM%')
+        $products = Material::where('status', 1)->whereIn('category_code', ['FG', 'SM'])
             ->orderBy('material_code')->get();
         $boms = BomHeader::where('status', 'approved')->with('product')->get();
 
@@ -74,9 +76,55 @@ class ProductionController extends Controller
     {
         try {
             $this->service->release($order->id);
-            return back()->with('success', "工单 {$order->order_no} 已下达。");
+            return back()->with('success', "工单 {$order->order_no} 已下达，缺料检查已自动执行。");
         } catch (\DomainException|\InvalidArgumentException $e) {
             return back()->withErrors(['release' => $e->getMessage()]);
+        }
+    }
+
+    /* ---------- 缺料清单 ---------- */
+
+    public function shortages(Request $request)
+    {
+        $shortages = MaterialShortage::with('product')
+            ->withCount('lines')
+            ->when($request->filled('status'), fn ($q) => $q->where('status', $request->input('status')))
+            ->when($request->filled('keyword'), function ($q) use ($request) {
+                $kw = $request->input('keyword');
+                $q->where(function ($inner) use ($kw) {
+                    $inner->where('shortage_no', 'like', "%{$kw}%")
+                        ->orWhere('source_no', 'like', "%{$kw}%");
+                });
+            })
+            ->orderByDesc('id')
+            ->paginate(20)
+            ->withQueryString();
+
+        return view('production.shortages', compact('shortages'));
+    }
+
+    public function shortageShow(MaterialShortage $shortage)
+    {
+        $shortage->load(['lines.material', 'product']);
+
+        return view('production.shortage-show', compact('shortage'));
+    }
+
+    /**
+     * 手动重跑某工单的缺料检查
+     */
+    public function shortageCheck(ProductionOrder $order)
+    {
+        try {
+            $shortage = $this->shortages->checkForOrder($order);
+
+            if (! $shortage) {
+                return back()->with('success', "工单 {$order->order_no} 物料齐套，无需缺料清单。");
+            }
+
+            return back()->with('success', "缺料清单 {$shortage->shortage_no} 已生成，共 {$shortage->shortage_items} 项，已通知采购/仓储/生产。");
+        } catch (\DomainException|\InvalidArgumentException $e) {
+            return back()->withErrors(['shortage' => $e->getMessage()]);
         }
     }
 

@@ -10,7 +10,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class BomImport extends Model
 {
     protected $fillable = [
-        'import_no', 'file_name', 'file_path', 'product_material_id',
+        'import_no', 'file_name', 'file_path', 'product_material_id', 'source_tool', 'profile_key',
         'total_rows', 'success_rows', 'error_rows', 'status', 'created_by',
     ];
 

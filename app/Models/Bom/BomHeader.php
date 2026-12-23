@@ -11,13 +11,14 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class BomHeader extends Model
 {
     protected $fillable = [
-        'bom_code', 'product_material_id', 'version', 'status',
+        'bom_code', 'product_material_id', 'version', 'status', 'readiness', 'last_checked_at',
         'effective_date', 'remark', 'created_by', 'approved_by', 'approved_at',
     ];
 
     protected $casts = [
         'effective_date' => 'date',
         'approved_at' => 'datetime',
+        'last_checked_at' => 'datetime',
     ];
 
     public function lines(): HasMany

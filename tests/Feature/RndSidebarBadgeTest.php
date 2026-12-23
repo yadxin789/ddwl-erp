@@ -71,12 +71,15 @@ class RndSidebarBadgeTest extends TestCase
 
         $nav = app(NavigationService::class)->forUser($executor);
         $items = collect(array_merge($nav['business'], $nav['shared']));
-        $this->assertSame(1, $items->firstWhere('name', '我的项目列表')['badge'], '执行人能在“我的项目”里看到参与项目');
+        // 有研发岗位入口时，共享的"我的项目列表/我的待办"会被去重，此时取业务入口徽章
+        $projectItem = $items->firstWhere('name', '我的项目列表') ?? $items->firstWhere('name', '研发项目');
+        $this->assertSame(1, $projectItem['badge'], '执行人能在“我的项目”里看到参与项目');
         $this->assertSame(1, $items->firstWhere('name', '我的任务')['badge'], '执行人有 1 条待执行任务');
 
         $nav = app(NavigationService::class)->forUser($auditor);
         $items = collect(array_merge($nav['business'], $nav['shared']));
-        $this->assertSame(1, $items->firstWhere('name', '我的项目列表')['badge'], '审核人能在“我的项目”里看到参与项目');
+        $projectItem = $items->firstWhere('name', '我的项目列表') ?? $items->firstWhere('name', '研发项目');
+        $this->assertSame(1, $projectItem['badge'], '审核人能在“我的项目”里看到参与项目');
         $this->assertSame(1, $items->firstWhere('name', '我的任务')['badge'], '审核人有 1 条待审核任务');
         $this->assertSame(0, $items->firstWhere('name', '文档审核')['badge'], '尚无待审交付物时为 0');
     }

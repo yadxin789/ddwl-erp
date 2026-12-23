@@ -27,7 +27,7 @@ class PermissionSeeder extends Seeder
 
             // 物料主数据（P2-03：material.view 拆为页面权限 material.list + 业务读取 material.read）
             'material.list', 'material.read',
-            'material.create', 'material.edit', 'material.import',
+            'material.create', 'material.edit', 'material.import', 'material.approve',
             'material.category.view', 'material.category.edit',
             'material.mpn.view', 'material.mpn.create', 'material.mpn.edit',
 

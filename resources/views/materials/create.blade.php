@@ -56,6 +56,8 @@
                         <option value="-1">未认证</option>
                     </select>
                 </div>
+                @include('materials._type_fields', ['values' => old('attributes', []), 'formType' => null])
+
                 <div class="col-12">
                     <label class="form-label">备注</label>
                     <textarea name="remark" class="form-control" rows="2">{{ old('remark') }}</textarea>

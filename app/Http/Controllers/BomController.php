@@ -3,11 +3,22 @@
 namespace App\Http\Controllers;
 
 use App\Models\Bom\BomHeader;
+use App\Models\Bom\BomStockCheck;
 use App\Models\MasterData\Material;
+use App\Services\BomReadinessService;
+use App\Services\BomStructureService;
+use App\Support\MaterialTypeRegistry;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class BomController extends Controller
 {
+    public function __construct(
+        protected BomStructureService $structure,
+        protected BomReadinessService $readiness
+    ) {
+    }
+
     public function index(Request $request)
     {
         $query = BomHeader::query()->with(['product']);
@@ -23,18 +34,33 @@ class BomController extends Controller
             $query->where('status', $request->input('status'));
         }
 
-        $boms = $query->withCount('lines')->orderByDesc('id')->paginate(20)->withQueryString();
+        // 每种类型的行数用子查询一次带出，避免 N+1
+        $countSelects = [];
+        foreach (MaterialTypeRegistry::order() as $type) {
+            $table = MaterialTypeRegistry::bomTable($type);
+            $countSelects["cnt_{$type}"] = DB::table($table)
+                ->selectRaw('count(*)')
+                ->whereColumn('bom_header_id', 'bom_headers.id');
+        }
 
-        return view('bom.index', compact('boms'));
+        $boms = $query->select('bom_headers.*')
+            ->addSelect($countSelects)
+            ->orderByDesc('id')
+            ->paginate(20)
+            ->withQueryString();
+
+        return view('bom.index', [
+            'boms' => $boms,
+            'types' => MaterialTypeRegistry::ordered(),
+        ]);
     }
 
     /**
-     * P0-06：BOM 待审批台（无参入口，替代原指向 bom.show 的带参映射）
+     * BOM 待审批台
      */
     public function pending()
     {
         $boms = BomHeader::with('product')
-            ->withCount('lines')
             ->where('status', 'draft')
             ->orderByDesc('id')
             ->paginate(20);
@@ -42,10 +68,101 @@ class BomController extends Controller
         return view('bom.pending', compact('boms'));
     }
 
+    /**
+     * BOM 详情：多标签页物料清单（按物料类型分表）
+     */
     public function show(BomHeader $bom)
     {
-        $bom->load(['product', 'lines.material']);
+        $bom->load(['product']);
 
-        return view('bom.show', compact('bom'));
+        $groups = $this->structure->grouped($bom);
+        $totals = $this->structure->counts($bom->id);
+
+        $checks = BomStockCheck::where('bom_header_id', $bom->id)
+            ->orderByDesc('id')
+            ->limit(10)
+            ->get();
+
+        $latestCheck = $checks->first();
+        if ($latestCheck) {
+            $latestCheck->load('lines.material');
+        }
+
+        $types = MaterialTypeRegistry::ordered();
+
+        return view('bom.show', compact('bom', 'groups', 'totals', 'checks', 'latestCheck', 'types'));
+    }
+
+    /**
+     * 手工新增明细行（按类型）
+     */
+    public function storeLine(Request $request, BomHeader $bom)
+    {
+        $data = $request->validate([
+            'type' => ['required', 'string'],
+            'material_code' => ['required', 'string', 'max:64'],
+            'qty' => ['required', 'numeric', 'min:0.0001'],
+            'unit' => ['nullable', 'string', 'max:8'],
+            'loss_rate' => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'designator' => ['nullable', 'string', 'max:512'],
+            'remark' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        if (! MaterialTypeRegistry::has($data['type'])) {
+            return back()->withErrors(['type' => '未知物料类型']);
+        }
+
+        if ($bom->status !== 'draft') {
+            return back()->withErrors(['type' => 'BOM 已审核，不能再改明细']);
+        }
+
+        $material = Material::where('material_code', trim($data['material_code']))->first();
+        if (! $material) {
+            return back()->withErrors(['material_code' => '物料编码不存在，请先在物料主数据建档']);
+        }
+
+        try {
+            $this->structure->addItem($bom, $data['type'], [
+                'material_id' => $material->id,
+                'qty' => $data['qty'],
+                'unit' => $data['unit'] ?: $material->unit,
+                'loss_rate' => $data['loss_rate'] ?? 0,
+                'designator' => $data['designator'] ?? null,
+                'remark' => $data['remark'] ?? null,
+            ]);
+        } catch (\DomainException|\InvalidArgumentException $e) {
+            return back()->withErrors(['material_code' => $e->getMessage()]);
+        }
+
+        return redirect()->to(route('bom.show', $bom) . '#tab-' . $data['type'])
+            ->with('success', '明细已添加');
+    }
+
+    public function destroyLine(BomHeader $bom, string $type, int $line)
+    {
+        if ($bom->status !== 'draft') {
+            return back()->withErrors(['line' => 'BOM 已审核，不能删除明细']);
+        }
+        if (! MaterialTypeRegistry::has($type)) {
+            abort(404);
+        }
+
+        $this->structure->removeItem($bom, $type, $line);
+
+        return redirect()->to(route('bom.show', $bom) . '#tab-' . $type)->with('success', '明细已删除');
+    }
+
+    /**
+     * 手动重跑齐套检查
+     */
+    public function stockCheck(BomHeader $bom)
+    {
+        $check = $this->readiness->check($bom, 'manual');
+
+        $message = $check->status === 'ok'
+            ? "齐套检查完成：{$check->total_items} 项物料库存齐套"
+            : "齐套检查完成：{$check->total_items} 项物料中 {$check->shortage_items} 项缺料/无库存";
+
+        return redirect()->to(route('bom.show', $bom) . '#tab-check')->with('success', $message);
     }
 }

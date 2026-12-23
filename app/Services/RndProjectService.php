@@ -484,19 +484,8 @@ class RndProjectService
             if ($impactIds && count($impactIds) === count($replacementIds)) {
                 $replaceMap = array_combine($impactIds, $replacementIds);
             }
-            foreach ($old->lines as $line) {
-                $newMaterialId = $replaceMap[$line->material_id] ?? $line->material_id;
-                \App\Models\Bom\BomLine::create([
-                    'bom_header_id' => $new->id,
-                    'parent_material_id' => $line->parent_material_id,
-                    'material_id' => $newMaterialId,
-                    'qty_per' => $line->qty_per,
-                    'unit' => $line->unit,
-                    'loss_rate' => $line->loss_rate,
-                    'sort_order' => $line->sort_order,
-                    'remark' => $newMaterialId !== $line->material_id ? 'ECR 替代料：' . $line->material_id . '→' . $newMaterialId : 'ECR 版本复制',
-                ]);
-            }
+            // 按物料类型分表整体复制（旧版本 → 新版本），替代料在复制时替换
+            app(BomStructureService::class)->copy($old, $new, $replaceMap, "ECR {$ecr->change_no} 版本复制");
             $old->update(['status' => 'superseded']);
 
             $ecr->update([
