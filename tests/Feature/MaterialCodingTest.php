@@ -128,6 +128,28 @@ class MaterialCodingTest extends TestCase
         $this->assertSame($newCode, $legacy->refresh()->material_code, '重复执行不应改变已符合规则的料号');
     }
 
+    public function test_reserved_serial_block_does_not_disturb_normal_sequence(): void
+    {
+        $prefix = MaterialCodeGenerator::prefix('EL', 'EL-R');
+        $reservedCode = $prefix . (900000 + random_int(1, 99999));
+
+        Material::firstOrCreate(['material_code' => $reservedCode], [
+            'category_code' => 'EL',
+            'subcategory_code' => 'EL-R',
+            'material_type' => 'electronic',
+            'name' => '保留号段测试电阻' . $this->suffix,
+            'spec' => '0603 1K',
+            'unit' => 'PCS',
+            'status' => 1,
+            'approval_status' => 'approved',
+        ]);
+
+        $code = MaterialCodeGenerator::generate('EL', 'EL-R');
+
+        $this->assertLessThan(900000, (int) substr($code, 4), '保留号段不应把自动发码推入 900000+');
+        $this->assertSame($prefix, substr($code, 0, 4));
+    }
+
     public function test_material_create_page_shows_coded_subcategory_select(): void
     {
         $user = User::orderBy('id')->firstOrFail();

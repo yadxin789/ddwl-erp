@@ -47,12 +47,17 @@ class MaterialCodeGenerator
 
             $seq = NumberSequence::whereKey($seq->getKey())->lockForUpdate()->first();
 
-            $next = (int) $seq->current_seq + 1;
+            $reservedFrom = (int) config('material-coding.reserved_serial_from', 900000);
+            $current = (int) $seq->current_seq;
 
             // 自愈：历史数据可能是人工/导入/旧规则写入的编码，序号表没跟上，
-            // 这里取"序号表"与"库内同前缀最大流水号"的较大者，避免撞码
-            $existingMax = self::maxExistingSerial($prefix);
-            if ($existingMax >= $next) {
+            // 这里取"序号表"与"库内同前缀最大流水号"的较大者，避免撞码。
+            // 保留号段（如验收剧本固定料号）不参与计算，否则新料号会被推到 900000+。
+            $existingMax = self::maxExistingSerial($prefix, $reservedFrom);
+            $next = max($current, $existingMax) + 1;
+
+            // 序号表若曾被保留号段污染，回落到正常区间继续发号
+            if ($next >= $reservedFrom) {
                 $next = $existingMax + 1;
             }
 
@@ -98,8 +103,8 @@ class MaterialCodeGenerator
         return is_string($code) && preg_match('/^\d{' . $length . '}$/', $code) === 1;
     }
 
-    /** 库内同前缀的最大流水号 */
-    private static function maxExistingSerial(string $prefix): int
+    /** 库内同前缀的最大流水号（忽略保留号段） */
+    private static function maxExistingSerial(string $prefix, int $reservedFrom = 900000): int
     {
         $length = (int) config('material-coding.total_length', 10);
 
@@ -114,9 +119,14 @@ class MaterialCodeGenerator
                 continue;
             }
             $suffix = substr($code, strlen($prefix));
-            if ($suffix !== '' && ctype_digit($suffix)) {
-                $max = max($max, (int) $suffix);
+            if ($suffix === '' || ! ctype_digit($suffix)) {
+                continue;
             }
+            $serial = (int) $suffix;
+            if ($serial >= $reservedFrom) {
+                continue; // 保留号段不参与自动发码
+            }
+            $max = max($max, $serial);
         }
 
         return $max;
