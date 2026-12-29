@@ -128,7 +128,7 @@
                 <div class="cap-item">
                     <div class="cap-icon"><i class="fa-solid fa-server"></i></div>
                     <h3>可自建的本地部署</h3>
-                    <p>适配 Linux（openEuler / Ubuntu）与 Windows，前端资源本地托管不依赖外网 CDN，内网即可稳定运行。</p>
+                    <p>适配 Linux（openEuler 24.03 已实机验证）与 Windows，前端资源本地托管不依赖外网 CDN，内网即可稳定运行。</p>
                 </div>
             </div>
         </div>

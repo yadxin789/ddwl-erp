@@ -76,6 +76,58 @@ class HrController extends Controller
         return view('hr.positions', compact('positions', 'totalUsers', 'unboundUsers'));
     }
 
+    /**
+     * 考勤：按月查看打卡记录、手工补录；状态按 09:00 / 18:00 自动判定。
+     */
+    public function attendances(Request $request)
+    {
+        $month = $request->input('month', now()->format('Y-m'));
+        $start = \Illuminate\Support\Carbon::parse($month.'-01')->startOfMonth();
+
+        $records = \App\Models\Hr\HrAttendance::with('employee.department')
+            ->whereBetween('work_date', [$start->toDateString(), $start->copy()->endOfMonth()->toDateString()])
+            ->when($request->filled('employee_id'), fn ($q) => $q->where('employee_id', $request->input('employee_id')))
+            ->orderByDesc('work_date')->orderBy('employee_id')
+            ->paginate(30)->withQueryString();
+
+        $employees = HrEmployee::orderBy('emp_no')->get(['id', 'emp_no', 'name']);
+
+        return view('hr.attendances', compact('records', 'employees', 'month'));
+    }
+
+    public function attendanceStore(Request $request)
+    {
+        $data = $request->validate([
+            'employee_id' => ['required', 'integer', 'exists:hr_employees,id'],
+            'work_date' => ['required', 'date'],
+            'check_in' => ['nullable', 'date_format:H:i'],
+            'check_out' => ['nullable', 'date_format:H:i'],
+            'leave_type' => ['nullable', 'string', 'max:16'],
+        ]);
+
+        $status = 'normal';
+        if (! empty($data['leave_type'])) {
+            $status = 'leave';
+        } elseif (empty($data['check_in'])) {
+            $status = 'absent';
+        } elseif ($data['check_in'] > '09:00') {
+            $status = 'late';
+        } elseif (! empty($data['check_out']) && $data['check_out'] < '18:00') {
+            $status = 'early';
+        }
+
+        \App\Models\Hr\HrAttendance::updateOrCreate(
+            ['employee_id' => $data['employee_id'], 'work_date' => $data['work_date']],
+            [
+                'check_in' => empty($data['check_in']) ? null : $data['work_date'].' '.$data['check_in'].':00',
+                'check_out' => empty($data['check_out']) ? null : $data['work_date'].' '.$data['check_out'].':00',
+                'status' => $status,
+            ]
+        );
+
+        return back()->with('success', '考勤记录已保存（状态：'.$status.'）。');
+    }
+
     public function leaves(Request $request)
     {
         $leaves = HrLeave::with('employee')->orderByDesc('id')->paginate(15);

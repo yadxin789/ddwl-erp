@@ -20,6 +20,9 @@ use App\Http\Controllers\EcomOnboardingController;
 use App\Http\Controllers\EcomController;
 use App\Http\Controllers\EventController;
 use App\Http\Controllers\FinanceAdvancedController;
+use App\Http\Controllers\GlController;
+use App\Http\Controllers\InventorySerialController;
+use App\Http\Controllers\InventoryTransferController;
 use App\Http\Controllers\FinanceController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\HrAdvancedController;
@@ -130,6 +133,9 @@ Route::middleware(['auth', \App\Http\Middleware\SetTenantContext::class])->group
         // P0-06：BOM 待审批（无参入口）
         Route::get('/bom/pending', [BomController::class, 'pending'])->middleware('permission:bom.approve')->name('bom.pending');
         Route::get('/bom', [BomController::class, 'index'])->name('bom.index');
+        Route::get('/bom/where-used/{material}', [BomController::class, 'whereUsed'])
+            ->whereNumber('material')->name('bom.where-used');
+        Route::get('/bom/{bom}/tree', [BomController::class, 'tree'])->whereNumber('bom')->name('bom.tree');
         Route::get('/bom/{bom}', [BomController::class, 'show'])->whereNumber('bom')->name('bom.show');
     });
     Route::middleware('permission:bom.import')->group(function () {
@@ -147,6 +153,9 @@ Route::middleware(['auth', \App\Http\Middleware\SetTenantContext::class])->group
         Route::post('/bom/{bom}/lines', [BomController::class, 'storeLine'])->name('bom.lines.store');
         Route::delete('/bom/{bom}/lines/{type}/{line}', [BomController::class, 'destroyLine'])
             ->whereNumber('line')->name('bom.lines.destroy');
+        Route::post('/bom/{bom}/alternates', [BomController::class, 'alternateStore'])->name('bom.alternates.store');
+        Route::delete('/bom/{bom}/alternates/{alternate}', [BomController::class, 'alternateDestroy'])
+            ->whereNumber('alternate')->name('bom.alternates.destroy');
     });
 
     // 销售管理
@@ -277,6 +286,28 @@ Route::middleware(['auth', \App\Http\Middleware\SetTenantContext::class])->group
     // G2 库存调整（仓储岗）：页面只读+发起，审批在独立权限下
     Route::middleware('permission:inventory.adjust|inventory.adjust.request|inventory.adjust.approve')->group(function () {
         Route::get('/inventory/adjustments', [InventoryController::class, 'adjustments'])->name('inventory.adjustments');
+    });
+
+    // 库存调拨：查看 / 建单 / 过账
+    Route::middleware('permission:inventory.transfer.view|inventory.transfer.create|inventory.transfer.post')->group(function () {
+        Route::get('/inventory/transfers', [InventoryTransferController::class, 'index'])->name('inventory.transfers');
+    });
+    Route::middleware('permission:inventory.transfer.create')->group(function () {
+        Route::post('/inventory/transfers', [InventoryTransferController::class, 'store'])->name('inventory.transfers.store');
+    });
+    Route::middleware('permission:inventory.transfer.post')->group(function () {
+        Route::post('/inventory/transfers/{transfer}/post', [InventoryTransferController::class, 'post'])
+            ->whereNumber('transfer')->name('inventory.transfers.post');
+    });
+
+    // 序列号台账
+    Route::middleware('permission:inventory.serial.view|inventory.serial.manage')->group(function () {
+        Route::get('/inventory/serials', [InventorySerialController::class, 'index'])->name('inventory.serials');
+    });
+    Route::middleware('permission:inventory.serial.manage')->group(function () {
+        Route::post('/inventory/serials', [InventorySerialController::class, 'store'])->name('inventory.serials.store');
+        Route::post('/inventory/serials/{serial}/status', [InventorySerialController::class, 'updateStatus'])
+            ->whereNumber('serial')->name('inventory.serials.status');
     });
 
     // G3 仓库库位（仓储岗）
@@ -458,6 +489,31 @@ Route::middleware(['auth', \App\Http\Middleware\SetTenantContext::class])->group
         // P1-01：执行付款（必须审批通过后的 approved 状态才能执行）
         Route::post('/finance/payments/{payment}/execute', [FinanceController::class, 'paymentExecute'])
             ->whereNumber('payment')->name('finance.payments.execute');
+    });
+
+    // 总账（GL）：科目、凭证、试算平衡、期末结账与年结
+    Route::middleware('permission:finance.gl.view|finance.gl.manage')->group(function () {
+        Route::get('/finance/gl/accounts', [GlController::class, 'accounts'])->name('finance.gl.accounts');
+        Route::get('/finance/gl/vouchers', [GlController::class, 'vouchers'])->name('finance.gl.vouchers');
+        Route::get('/finance/gl/vouchers/create', [GlController::class, 'voucherCreate'])->name('finance.gl.vouchers.create');
+        Route::get('/finance/gl/vouchers/{voucher}', [GlController::class, 'voucherShow'])
+            ->whereNumber('voucher')->name('finance.gl.vouchers.show');
+        Route::get('/finance/gl/trial-balance', [GlController::class, 'trialBalance'])->name('finance.gl.trial-balance');
+        Route::get('/finance/gl/periods', [GlController::class, 'periods'])->name('finance.gl.periods');
+    });
+    Route::middleware('permission:finance.gl.manage')->group(function () {
+        Route::post('/finance/gl/accounts', [GlController::class, 'accountStore'])->name('finance.gl.accounts.store');
+        Route::post('/finance/gl/accounts/{account}/toggle', [GlController::class, 'accountToggle'])
+            ->whereNumber('account')->name('finance.gl.accounts.toggle');
+        Route::post('/finance/gl/vouchers', [GlController::class, 'voucherStore'])->name('finance.gl.vouchers.store');
+        Route::post('/finance/gl/vouchers/{voucher}/post', [GlController::class, 'voucherPost'])
+            ->whereNumber('voucher')->name('finance.gl.vouchers.post');
+        Route::post('/finance/gl/sync', [GlController::class, 'sync'])->name('finance.gl.sync');
+    });
+    Route::middleware('permission:finance.gl.close')->group(function () {
+        Route::post('/finance/gl/periods/close', [GlController::class, 'periodClose'])->name('finance.gl.periods.close');
+        Route::post('/finance/gl/periods/reopen', [GlController::class, 'periodReopen'])->name('finance.gl.periods.reopen');
+        Route::post('/finance/gl/year-end', [GlController::class, 'yearEnd'])->name('finance.gl.year-end');
     });
 
     // P1-02 标准成本：维护（仅财务 manage）与差异分析（财务/总经理 view）
@@ -663,6 +719,16 @@ Route::middleware(['auth', \App\Http\Middleware\SetTenantContext::class])->group
         Route::post('/quality/defects', [QualityController::class, 'defectStore'])->name('quality.defects.store');
     });
 
+    // 纠正措施 CAPA
+    Route::middleware('permission:quality.capa.view|quality.capa.manage')->group(function () {
+        Route::get('/quality/capas', [QualityController::class, 'capas'])->name('quality.capas');
+    });
+    Route::middleware('permission:quality.capa.manage')->group(function () {
+        Route::post('/quality/capas', [QualityController::class, 'capaStore'])->name('quality.capas.store');
+        Route::post('/quality/capas/{capa}/close', [QualityController::class, 'capaClose'])
+            ->whereNumber('capa')->name('quality.capas.close');
+    });
+
     // CRM 客户关系
     Route::middleware('permission:crm.view')->group(function () {
         Route::get('/crm/leads', [CrmController::class, 'leads'])->name('crm.leads');
@@ -786,6 +852,12 @@ Route::middleware(['auth', \App\Http\Middleware\SetTenantContext::class])->group
         Route::get('/hr/departments', [HrController::class, 'departments'])->name('hr.departments');
         Route::get('/hr/employees', [HrController::class, 'employees'])->name('hr.employees');
         Route::get('/hr/leaves', [HrController::class, 'leaves'])->name('hr.leaves');
+    });
+    Route::middleware('permission:hr.attendance.view|hr.attendance.manage')->group(function () {
+        Route::get('/hr/attendances', [HrController::class, 'attendances'])->name('hr.attendances');
+    });
+    Route::middleware('permission:hr.attendance.manage')->group(function () {
+        Route::post('/hr/attendances', [HrController::class, 'attendanceStore'])->name('hr.attendances.store');
     });
     Route::middleware('permission:hr.operate')->group(function () {
         Route::post('/hr/departments', [HrController::class, 'departmentStore'])->name('hr.departments.store');

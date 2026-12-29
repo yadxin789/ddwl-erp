@@ -155,6 +155,15 @@ class PermissionSeeder extends Seeder
             'admin.permission.manage',
             'admin.masterdata.manage',
             'ai.guide.manage',
+            // 总账（GL）
+            'finance.gl.view', 'finance.gl.manage', 'finance.gl.close',
+            // 库存调拨与序列号
+            'inventory.transfer.view', 'inventory.transfer.create', 'inventory.transfer.post',
+            'inventory.serial.view', 'inventory.serial.manage',
+            // 质量纠正措施（CAPA）
+            'quality.capa.view', 'quality.capa.manage',
+            // 人事考勤
+            'hr.attendance.view', 'hr.attendance.manage',
         ];
 
         foreach ($permissions as $perm) {

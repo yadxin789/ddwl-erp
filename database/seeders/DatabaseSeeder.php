@@ -26,6 +26,8 @@ class DatabaseSeeder extends Seeder
             DemoUserSeeder::class,
             // v1.3：29 岗位角色 + 4 兼容角色 + 演示账号岗位绑定（必须在账号创建之后）
             NavigationRoleSeeder::class,
+            // 门户一致性：总账/调拨/序列号/CAPA/考勤 权限授予岗位
+            PortalParityPermissionSeeder::class,
             DemoDataSeeder::class,
             // P1-04 端到端验收剧本（客户/供应商/物料/BOM/销售单/采购单/工单，测试与演示共用）
             AcceptanceSeeder::class,
@@ -40,6 +42,8 @@ class DatabaseSeeder extends Seeder
             ProjectTemplateSeeder::class,
             // P3-08 电商交易闭环演示店铺与订单（不配置外部接口，不发真实请求）
             EcomDemoSeeder::class,
+            // 总账建账：科目表 + 期初余额（依赖库存与标准成本）
+            GlSeeder::class,
         ]);
     }
 }

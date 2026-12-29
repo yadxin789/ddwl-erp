@@ -16,7 +16,7 @@ use Throwable;
  */
 class PortalMetrics
 {
-    private const CACHE_KEY = 'portal:metrics:v1';
+    private const CACHE_KEY = 'portal:metrics:v2';
 
     private const CACHE_TTL = 60;
 
@@ -31,7 +31,9 @@ class PortalMetrics
             'materials' => $this->count('materials'),
             'bom' => $this->count('bom_headers'),
             'wo_open' => $this->countWhereNotIn('production_orders', 'status', ['completed', 'cancelled']),
-            'stock_qty' => $this->sum('inventory_stock', 'qty'),
+            'stock_pcs' => $this->sumPcsStock(),
+            'serials' => $this->count('inventory_serials'),
+            'gl_vouchers' => $this->count('gl_vouchers'),
             'customers' => $this->count('customers'),
             'suppliers' => $this->count('suppliers'),
             'warehouses' => $this->count('warehouses'),
@@ -42,11 +44,11 @@ class PortalMetrics
             ['key' => 'materials', 'label' => '物料主数据', 'value' => $this->format($raw['materials']), 'unit' => '条', 'icon' => 'fa-boxes-stacked'],
             ['key' => 'bom', 'label' => 'BOM 清单', 'value' => $this->format($raw['bom']), 'unit' => '套', 'icon' => 'fa-sitemap'],
             ['key' => 'wo_open', 'label' => '在制工单', 'value' => $this->format($raw['wo_open']), 'unit' => '张', 'icon' => 'fa-industry'],
-            ['key' => 'stock_qty', 'label' => '库存总量', 'value' => $this->format($raw['stock_qty']), 'unit' => '件', 'icon' => 'fa-warehouse'],
+            ['key' => 'stock_pcs', 'label' => 'PCS 库存', 'value' => $this->format($raw['stock_pcs']), 'unit' => '件', 'icon' => 'fa-warehouse'],
+            ['key' => 'serials', 'label' => '序列号台账', 'value' => $this->format($raw['serials']), 'unit' => '条', 'icon' => 'fa-barcode'],
+            ['key' => 'gl_vouchers', 'label' => '总账凭证', 'value' => $this->format($raw['gl_vouchers']), 'unit' => '张', 'icon' => 'fa-book'],
             ['key' => 'customers', 'label' => '客户档案', 'value' => $this->format($raw['customers']), 'unit' => '家', 'icon' => 'fa-handshake'],
             ['key' => 'suppliers', 'label' => '供应商', 'value' => $this->format($raw['suppliers']), 'unit' => '家', 'icon' => 'fa-truck-field'],
-            ['key' => 'warehouses', 'label' => '仓库', 'value' => $this->format($raw['warehouses']), 'unit' => '个', 'icon' => 'fa-building'],
-            ['key' => 'positions', 'label' => '岗位配置', 'value' => $this->format($raw['positions']), 'unit' => '个', 'icon' => 'fa-user-tie'],
         ];
     }
 
@@ -96,6 +98,19 @@ class PortalMetrics
     {
         try {
             return (float) DB::table($table)->sum($column);
+        } catch (Throwable) {
+            return 0.0;
+        }
+    }
+
+    /** 只统计单位为 PCS 的库存数量，避免把 K / SET 等不同单位直接相加 */
+    private function sumPcsStock(): float
+    {
+        try {
+            return (float) DB::table('inventory_stock as s')
+                ->join('materials as m', 'm.id', '=', 's.material_id')
+                ->where('m.unit', 'PCS')
+                ->sum('s.qty');
         } catch (Throwable) {
             return 0.0;
         }

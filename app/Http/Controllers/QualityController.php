@@ -108,4 +108,50 @@ class QualityController extends Controller
 
         return back()->with('success', '缺陷代码已添加。');
     }
+
+    /**
+     * 纠正措施（CAPA）：登记 → 跟踪 → 关闭，8D 的 A 段闭环。
+     */
+    public function capas(Request $request)
+    {
+        $capas = \App\Models\Quality\CorrectiveAction::with('owner')
+            ->when($request->filled('status'), fn ($q) => $q->where('status', $request->input('status')))
+            ->orderByDesc('id')->paginate(20)->withQueryString();
+
+        $owners = \App\Models\Organization\User::orderBy('name')->get(['id', 'name']);
+
+        return view('quality.capas', compact('capas', 'owners'));
+    }
+
+    public function capaStore(Request $request)
+    {
+        $data = $request->validate([
+            'problem' => ['required', 'string', 'max:500'],
+            'root_cause' => ['nullable', 'string', 'max:500'],
+            'action' => ['required', 'string', 'max:500'],
+            'owner_id' => ['nullable', 'integer', 'exists:users,id'],
+            'due_date' => ['nullable', 'date'],
+        ]);
+
+        $prefix = 'CA-'.now()->format('Ymd').'-';
+        $seq = \App\Models\Quality\CorrectiveAction::where('ca_no', 'like', $prefix.'%')->count() + 1;
+        do {
+            $no = $prefix.str_pad((string) $seq, 3, '0', STR_PAD_LEFT);
+            $seq++;
+        } while (\App\Models\Quality\CorrectiveAction::where('ca_no', $no)->exists());
+
+        \App\Models\Quality\CorrectiveAction::create(array_merge($data, [
+            'ca_no' => $no,
+            'status' => 'open',
+        ]));
+
+        return back()->with('success', "纠正措施 {$no} 已登记。");
+    }
+
+    public function capaClose(\App\Models\Quality\CorrectiveAction $capa)
+    {
+        $capa->update(['status' => 'closed']);
+
+        return back()->with('success', "纠正措施 {$capa->ca_no} 已关闭。");
+    }
 }

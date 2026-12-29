@@ -2,9 +2,11 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Bom\BomAlternate;
 use App\Models\Bom\BomHeader;
 use App\Models\Bom\BomStockCheck;
 use App\Models\MasterData\Material;
+use App\Services\BomCostService;
 use App\Services\BomReadinessService;
 use App\Services\BomStructureService;
 use App\Support\MaterialTypeRegistry;
@@ -15,7 +17,8 @@ class BomController extends Controller
 {
     public function __construct(
         protected BomStructureService $structure,
-        protected BomReadinessService $readiness
+        protected BomReadinessService $readiness,
+        protected BomCostService $cost
     ) {
     }
 
@@ -150,6 +153,59 @@ class BomController extends Controller
         $this->structure->removeItem($bom, $type, $line);
 
         return redirect()->to(route('bom.show', $bom) . '#tab-' . $type)->with('success', '明细已删除');
+    }
+
+    /**
+     * 多阶 BOM 结构 + 成本卷积 + 替代料
+     */
+    public function tree(BomHeader $bom)
+    {
+        $bom->load('product');
+        $rollup = $this->cost->rollup($bom);
+        $productCost = $this->cost->productCost($bom);
+        $alternates = $this->cost->alternates($bom);
+        $materials = Material::where('status', 1)->orderBy('material_code')->limit(500)->get(['id', 'material_code', 'name']);
+
+        return view('bom.tree', compact('bom', 'rollup', 'productCost', 'alternates', 'materials'));
+    }
+
+    public function alternateStore(Request $request, BomHeader $bom)
+    {
+        $data = $request->validate([
+            'material_id' => ['required', 'integer'],
+            'alternate_material_id' => ['required', 'integer', 'different:material_id'],
+            'priority' => ['nullable', 'integer', 'min:1', 'max:99'],
+            'remark' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        BomAlternate::firstOrCreate(
+            [
+                'bom_header_id' => $bom->id,
+                'material_id' => $data['material_id'],
+                'alternate_material_id' => $data['alternate_material_id'],
+            ],
+            ['priority' => $data['priority'] ?? 1, 'remark' => $data['remark'] ?? null]
+        );
+
+        return redirect()->to(route('bom.tree', $bom).'#alternates')->with('success', '替代料已添加。');
+    }
+
+    public function alternateDestroy(BomHeader $bom, BomAlternate $alternate)
+    {
+        abort_unless((int) $alternate->bom_header_id === (int) $bom->id, 404);
+        $alternate->delete();
+
+        return redirect()->to(route('bom.tree', $bom).'#alternates')->with('success', '替代料已删除。');
+    }
+
+    /**
+     * 反查：某物料被哪些 BOM 使用
+     */
+    public function whereUsed(Material $material)
+    {
+        $usages = $this->cost->whereUsed($material->id);
+
+        return view('bom.where-used', compact('material', 'usages'));
     }
 
     /**
