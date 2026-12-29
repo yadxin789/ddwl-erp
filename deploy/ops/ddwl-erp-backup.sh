@@ -46,7 +46,7 @@ TMP="$OUT.part"
 log "开始备份 $DB_DATABASE -> $OUT"
 if MYSQL_PWD="$DB_PASSWORD" mysqldump \
         --host="$DB_HOST" --port="$DB_PORT" --user="$DB_USERNAME" \
-        --single-transaction --quick --routines --triggers --no-tablespaces \\
+        --single-transaction --quick --routines --triggers --no-tablespaces \
         --default-character-set=utf8mb4 \
         --databases "$DB_DATABASE" | gzip -6 > "$TMP"; then
     mv "$TMP" "$OUT"
