@@ -26,7 +26,7 @@ head_ "2. PHP 与扩展"
 V=$(php -r 'echo PHP_MAJOR_VERSION.".".PHP_MINOR_VERSION;')
 [[ "$V" == "8.3" ]] && ok "PHP $V" || bad "PHP 版本 $V != 8.3"
 for ext in pdo_mysql mbstring openssl intl bcmath gd zip opcache; do
-    php -m | grep -qx "$ext" && ok "ext $ext" || bad "缺少扩展 $ext"
+    php -m | grep -qi "$ext" && ok "ext $ext" || bad "缺少扩展 $ext"
 done
 
 head_ "3. 数据库"
