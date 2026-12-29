@@ -1,0 +1,17 @@
+# ============================================================================
+#  DDWL-ERP 定时任务（/etc/cron.d 格式，必须带用户列）
+#
+#  安装：sudo cp deploy/cron/ddwl-erp /etc/cron.d/ddwl-erp && sudo chmod 644 /etc/cron.d/ddwl-erp
+#  依赖：/usr/local/bin/ddwl-erp-backup、/usr/local/bin/ddwl-erp-disk-guard
+#        （由 deploy/ops/ 下的脚本拷贝而来，install-openeuler.sh 自动处理）
+#
+#  Laravel 调度（routes/console.php 里的 rnd:check-deadlines 等）全靠这一行驱动，
+#  少这一行所有业务定时任务都不会跑。
+# ============================================================================
+
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+* * * * * nginx /usr/bin/php /var/www/ddwl-erp/artisan schedule:run --no-interaction >/dev/null 2>&1
+10 2 * * * root /usr/local/bin/ddwl-erp-backup >/var/log/ddwl-erp-backup.log 2>&1
+*/10 * * * * root /usr/local/bin/ddwl-erp-disk-guard >/var/log/ddwl-erp-disk-guard.log 2>&1

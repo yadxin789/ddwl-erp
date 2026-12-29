@@ -1,0 +1,31 @@
+; ============================================================================
+;  DDWL-ERP 队列 worker（systemd）
+;
+;  安装：deploy/install-openeuler.sh 拷到 /etc/systemd/system/ddwl-erp-queue.service
+;  要点：
+;   - 日志走 journal（SELinux 下 systemd 服务写 storage/logs 容易被拒），
+;     用 journalctl -u ddwl-erp-queue -f 查看
+;   - --max-time 让 worker 定时自重启，避免长跑内存膨胀
+; ============================================================================
+
+[Unit]
+Description=DDWL-ERP queue worker
+After=network.target mysqld.service php-fpm.service
+Wants=mysqld.service
+
+[Service]
+Type=simple
+User=nginx
+Group=nginx
+WorkingDirectory=/var/www/ddwl-erp
+ExecStart=/usr/bin/php /var/www/ddwl-erp/artisan queue:work --sleep=3 --tries=3 --max-time=3600 --no-interaction
+Restart=always
+RestartSec=5
+KillSignal=SIGTERM
+TimeoutStopSec=30
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=ddwl-erp-queue
+
+[Install]
+WantedBy=multi-user.target
