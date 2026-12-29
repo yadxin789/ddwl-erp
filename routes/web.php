@@ -67,12 +67,15 @@ Route::middleware('guest')->group(function () {
     Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:5,1')->name('register.submit');
 });
 
+// 门户首页：未登录展示公开门户，已登录直接进工作台（路由名仍为 home，
+// 因此登录后跳转、个人资料等处的 route('home') 引用无需改动）
+Route::get('/', [HomeController::class, 'index'])
+    ->middleware(\App\Http\Middleware\SetTenantContext::class)
+    ->name('home');
+
 Route::middleware(['auth', \App\Http\Middleware\SetTenantContext::class])->group(function () {
     Route::post('/logout', [AuthController::class, 'logout'])->name('logout');
     Route::post('/password/update', [AuthController::class, 'updatePassword'])->name('password.update');
-
-    // 工作台
-    Route::get('/', [HomeController::class, 'index'])->name('home');
 
     // 主数据（RBAC：菜单级 permission）
     Route::middleware('permission:material.list')->group(function () {

@@ -3,15 +3,25 @@
 namespace App\Http\Controllers;
 
 use App\Support\DashboardService;
+use App\Support\PortalMetrics;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
 /**
  * 工作台（S4）：指标由本岗配置决定，不再"一次算 10 个指标给所有人"。
+ * 根路由 '/' 同时承载门户首页：未登录访客看门户，已登录用户看工作台。
  */
 class HomeController extends Controller
 {
-    public function index(DashboardService $dashboard)
+    public function index(Request $request, DashboardService $dashboard, PortalMetrics $portal)
     {
+        if (! $request->user()) {
+            return view('portal', [
+                'metrics' => $portal->summary(),
+                'modules' => $portal->modules(),
+            ]);
+        }
+
         return view('home', ['dashboard' => $dashboard->forCurrentUser()]);
     }
 
