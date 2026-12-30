@@ -33,6 +33,10 @@
                 <span class="page-title">@yield('title', '工作台')</span>
             </div>
             <div class="d-flex align-items-center gap-2 topbar-actions">
+                <button type="button" class="topbar-icon border-0 bg-transparent" id="commandPaletteBtn" title="全局搜索（Ctrl+K）">
+                    <i class="fa-solid fa-magnifying-glass"></i>
+                    <span class="d-none d-md-inline">搜索</span>
+                </button>
                 @php($unreadNotifications = \App\Models\Office\SystemNotification::where('user_id', auth()->id())->where('is_read', false)->count())
                 <a href="{{ route('office.notifications') }}" class="topbar-icon" title="消息通知">
                     <i class="fa-solid fa-bell"></i>
@@ -129,6 +133,7 @@
 </div>
 
 <script src="{{ asset('js/bootstrap.bundle.min.js') }}"></script>
+@include('partials.command-palette')
 @stack('scripts')
 @yield('scripts')
 </body>

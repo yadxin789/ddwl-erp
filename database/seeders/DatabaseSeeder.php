@@ -28,6 +28,8 @@ class DatabaseSeeder extends Seeder
             NavigationRoleSeeder::class,
             // 门户一致性：总账/调拨/序列号/CAPA/考勤 权限授予岗位
             PortalParityPermissionSeeder::class,
+            // BOM 扩展：快照/ECN/附件/报价/健康/标签/导出 权限授予岗位
+            BomExtensionPermissionSeeder::class,
             DemoDataSeeder::class,
             // P1-04 端到端验收剧本（客户/供应商/物料/BOM/销售单/采购单/工单，测试与演示共用）
             AcceptanceSeeder::class,

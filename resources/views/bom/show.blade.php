@@ -26,7 +26,23 @@
                 <span class="badge bg-danger-subtle text-danger border border-danger ms-1"><i class="fa-solid fa-triangle-exclamation me-1"></i>存在缺料</span>
             @endif
         </div>
-        <div class="d-flex gap-2">
+        <div class="d-flex gap-2 flex-wrap">
+            <div class="dropdown">
+                <button class="btn btn-sm btn-outline-primary dropdown-toggle" data-bs-toggle="dropdown">
+                    <i class="fa-solid fa-screwdriver-wrench me-1"></i>BOM 工具
+                </button>
+                <ul class="dropdown-menu dropdown-menu-end">
+                    <li><a class="dropdown-item" href="{{ route('bom.snapshots', $bom) }}"><i class="fa-solid fa-camera me-2"></i>快照与版本对比</a></li>
+                    <li><a class="dropdown-item" href="{{ route('bom.ecns') }}"><i class="fa-solid fa-code-branch me-2"></i>ECN 变更中心</a></li>
+                    <li><a class="dropdown-item" href="{{ route('bom.attachments', $bom) }}"><i class="fa-solid fa-folder-open me-2"></i>文档中心</a></li>
+                    <li><a class="dropdown-item" href="{{ route('bom.price-tiers', $bom) }}"><i class="fa-solid fa-tags me-2"></i>报价阶梯</a></li>
+                    <li><a class="dropdown-item" href="{{ route('bom.health', $bom) }}"><i class="fa-solid fa-stethoscope me-2"></i>健康检查</a></li>
+                    <li><hr class="dropdown-divider"></li>
+                    <li><a class="dropdown-item" href="{{ route('bom.export', $bom) }}"><i class="fa-solid fa-file-excel me-2"></i>导出 Excel</a></li>
+                    <li><a class="dropdown-item" href="{{ route('bom.print', $bom) }}" target="_blank"><i class="fa-solid fa-file-pdf me-2"></i>导出 PDF（打印）</a></li>
+                    <li><a class="dropdown-item" href="{{ route('materials.labels') }}"><i class="fa-solid fa-barcode me-2"></i>条码标签</a></li>
+                </ul>
+            </div>
             @can('bom.approve')
             <form method="POST" action="{{ route('bom.stockcheck', $bom) }}">
                 @csrf

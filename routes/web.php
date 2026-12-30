@@ -11,7 +11,9 @@ use App\Http\Controllers\ReportController;
 use App\Http\Controllers\ApprovalController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\BomController;
+use App\Http\Controllers\BomExtensionController;
 use App\Http\Controllers\BomImportController;
+use App\Http\Controllers\GlobalSearchController;
 use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\CrmController;
 use App\Http\Controllers\ObservabilityController;
@@ -156,7 +158,61 @@ Route::middleware(['auth', \App\Http\Middleware\SetTenantContext::class])->group
         Route::post('/bom/{bom}/alternates', [BomController::class, 'alternateStore'])->name('bom.alternates.store');
         Route::delete('/bom/{bom}/alternates/{alternate}', [BomController::class, 'alternateDestroy'])
             ->whereNumber('alternate')->name('bom.alternates.destroy');
+
+        // ── BOM 扩展：快照 / 版本对比 ──
+        Route::get('/bom/{bom}/snapshots', [BomExtensionController::class, 'snapshots'])->whereNumber('bom')->name('bom.snapshots');
+        Route::post('/bom/{bom}/snapshots', [BomExtensionController::class, 'snapshotStore'])->whereNumber('bom')->name('bom.snapshots.store');
+        Route::get('/bom/{bom}/snapshots/{snapshot}/compare', [BomExtensionController::class, 'snapshotCompare'])
+            ->whereNumber('bom')->whereNumber('snapshot')->name('bom.snapshots.compare');
+        Route::delete('/bom/{bom}/snapshots/{snapshot}', [BomExtensionController::class, 'snapshotDestroy'])
+            ->whereNumber('bom')->whereNumber('snapshot')->name('bom.snapshots.destroy');
+
+        // ── BOM 扩展：附件 / 文档中心 ──
+        Route::get('/bom/{bom}/attachments', [BomExtensionController::class, 'attachments'])->whereNumber('bom')->name('bom.attachments');
+        Route::post('/bom/{bom}/attachments', [BomExtensionController::class, 'attachmentStore'])->whereNumber('bom')->name('bom.attachments.store');
+        Route::get('/bom/attachments/{attachment}/download', [BomExtensionController::class, 'attachmentDownload'])
+            ->whereNumber('attachment')->name('bom.attachments.download');
+        Route::delete('/bom/{bom}/attachments/{attachment}', [BomExtensionController::class, 'attachmentDestroy'])
+            ->whereNumber('bom')->whereNumber('attachment')->name('bom.attachments.destroy');
+
+        // ── BOM 扩展：报价阶梯 ──
+        Route::get('/bom/{bom}/price-tiers', [BomExtensionController::class, 'priceTiers'])->whereNumber('bom')->name('bom.price-tiers');
+        Route::post('/bom/{bom}/price-tiers', [BomExtensionController::class, 'priceTierStore'])->whereNumber('bom')->name('bom.price-tiers.store');
+        Route::post('/bom/{bom}/price-tiers/auto', [BomExtensionController::class, 'priceTierAuto'])->whereNumber('bom')->name('bom.price-tiers.auto');
+        Route::delete('/bom/{bom}/price-tiers/{tier}', [BomExtensionController::class, 'priceTierDestroy'])
+            ->whereNumber('bom')->whereNumber('tier')->name('bom.price-tiers.destroy');
+
+        // ── BOM 扩展：健康检查 / 导出 / 标签 ──
+        Route::get('/bom/{bom}/health', [BomExtensionController::class, 'health'])->whereNumber('bom')->name('bom.health');
+        Route::get('/bom/{bom}/export', [BomExtensionController::class, 'exportExcel'])->whereNumber('bom')->name('bom.export');
+        Route::get('/bom/{bom}/print', [BomExtensionController::class, 'printView'])->whereNumber('bom')->name('bom.print');
+        Route::get('/labels', [BomExtensionController::class, 'labels'])->name('materials.labels');
     });
+
+    // ── ECN 变更中心（列表跨 BOM，单独放行） ──
+    Route::middleware('permission:bom.view')->group(function () {
+        Route::get('/ecn', [BomExtensionController::class, 'ecns'])->name('bom.ecns');
+        Route::get('/ecn/{ecn}', [BomExtensionController::class, 'ecnShow'])->whereNumber('ecn')->name('bom.ecns.show');
+    });
+    Route::middleware('permission:bom.edit')->group(function () {
+        Route::post('/bom/{bom}/ecn', [BomExtensionController::class, 'ecnStore'])->whereNumber('bom')->name('bom.ecns.store');
+        Route::post('/ecn/{ecn}/items', [BomExtensionController::class, 'ecnAddItem'])->whereNumber('ecn')->name('bom.ecns.items.store');
+        Route::delete('/ecn/{ecn}/items', [BomExtensionController::class, 'ecnRemoveItem'])->whereNumber('ecn')->name('bom.ecns.items.destroy');
+        Route::post('/ecn/{ecn}/submit', [BomExtensionController::class, 'ecnSubmit'])->whereNumber('ecn')->name('bom.ecns.submit');
+    });
+    Route::middleware('permission:bom.approve')->group(function () {
+        Route::post('/ecn/{ecn}/approve', [BomExtensionController::class, 'ecnApprove'])->whereNumber('ecn')->name('bom.ecns.approve');
+        Route::post('/ecn/{ecn}/reject', [BomExtensionController::class, 'ecnReject'])->whereNumber('ecn')->name('bom.ecns.reject');
+        Route::post('/ecn/{ecn}/apply', [BomExtensionController::class, 'ecnApply'])->whereNumber('ecn')->name('bom.ecns.apply');
+        Route::post('/ecn/{ecn}/close', [BomExtensionController::class, 'ecnClose'])->whereNumber('ecn')->name('bom.ecns.close');
+    });
+
+    // ── 全局搜索 / 命令面板 ──
+    Route::middleware('auth')->group(function () {
+        Route::get('/search', [GlobalSearchController::class, 'index'])->name('search.index');
+        Route::get('/search/quick', [GlobalSearchController::class, 'quick'])->name('search.quick');
+    });
+
 
     // 销售管理
     Route::middleware('permission:sales.view')->group(function () {
