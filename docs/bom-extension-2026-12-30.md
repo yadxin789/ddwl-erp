@@ -57,3 +57,36 @@ bom.health.view            bom.label.print
 - 审批：`高远`（总经理）或 `周九`（品质主管）→ ECN 变更中心 → 详情 → 批准 → 应用到 BOM。
 - 标签：`李四`（仓库主管）→ 侧栏「条码标签」→ 选物料 → 份数 → 打印。
 - 任意账号：`Ctrl+K` 全局搜索。
+
+## 七、Livewire 增强（2026-12-30 第二批）
+
+引入 Livewire 3.6 与 bacon/bacon-qr-code 3.0，对齐参照扩展的行内编辑体验，并补齐四项能力。
+
+| 能力 | 入口 | 说明 |
+| --- | --- | --- |
+| BOM 行内编辑 | `/bom/{bom}/editor` | 单元格改完即存（用量/单位/损耗率/位号/备注），仅 `draft` 状态可改，已审核需走 ECN；删除行、新增行同样即时生效并同步 `bom_lines` 投影 |
+| 报价阶梯行内编辑 | `/bom/{bom}/price-tiers` | 成本参数（工时/工价/制造费用率/废品率/毛利）实时重算 8 张结果卡；阶梯价改价即落库，支持一键按成本生成建议阶梯与直接出报价单 |
+| 标签模板设计器 | `/labels/templates` | 尺寸(mm)/每行张数/显示字段/字号/码制（Code39 / 二维码 / 双码）可视化配置，右侧实时预览 3 条样例；二维码内容支持 `{{code}}`、`{{name}}`、`{{spec}}`、`{{date}}`、`{{lot}}` 占位符；可设默认模板 |
+| 条码标签打印 | `/labels` | 按所选模板渲染，支持 Code39 + 二维码同张打印，`@media print` 按 mm 尺寸分页 |
+| BOM 项目模板 | `/bom/templates` | 从现有 BOM 抽取模板（记录物料编码/用量/损耗/位号/备注），按模板一键开新 BOM；失效物料自动跳过并回报跳过行数 |
+| 报价单审批流 | `/quotations` | 草稿 → 提交审批 → 批准/驳回 → 发送客户 → 客户接受 →（可作废）七态状态机，全动作写 `bom_quotation_events` 时间线；编辑页命中阶梯价自动带出单价，右侧实时成本/毛利/含税总额 |
+
+### 数据与权限
+
+- 新表 5 张（迁移 `2026_12_30_150000_create_livewire_extension_tables`）：`label_templates`、`bom_project_templates`、`bom_quotations`、`bom_quotation_events`。
+- 新权限：`bom.template.view/manage`、`bom.quote.view/manage/approve`、`bom.label.template.manage`。研发经理/硬件工程师可维护，软件/结构/包装/外观/工艺/生产/品质/总经理可查看，总经理与研发经理可审批报价。仍然不设 `bom.export`（Q6 约束）。
+- 菜单：研发 6 岗新增「BOM 项目模板」「报价单」，经理与硬件工程师另有「标签模板设计」；总经理新增「报价单」。
+- 演示数据 `BomLivewireDemoSeeder`：2 个标签模板、1 个项目模板、4 张不同状态报价单（草稿/待审批/已批准/已接受）。
+
+### 验证
+
+- 新增 `tests/Feature/BomLivewireExtensionTest.php` 9 个用例：行内编辑（仅 draft、字段白名单、投影同步）、模板设计器保存/设默认/删除与二维码渲染、项目模板生成与失效物料跳过、报价单全流程（含已接受不可作废）、驳回后重新提交、编辑器命中阶梯价。
+- `BomExtensionTest` 中报价阶梯用例改为 Livewire 测试。
+- 全量：**237 passed / 3405 assertions**；菜单矩阵与岗位矩阵通过。
+- 本地冒烟（`http://127.0.0.1:8912`，孙八登录）：`/bom/143/editor`、`/bom/143/price-tiers`、`/bom/templates`、`/bom/templates/create`、`/quotations`、`/quotations/create`、`/labels`、`/labels/templates`、`/labels/templates/1/edit` 全部 200。
+
+### 使用路径补充
+
+- 行内编辑：BOM 详情 →「BOM 工具」→ 行内编辑明细（需 BOM 为草稿）。
+- 报价：BOM 详情 →「BOM 工具」→ 报价单 → 新建 → 选 BOM 与数量（自动带阶梯价）→ 保存草稿 → 提交审批；总经理在详情页批准。
+- 模板：BOM 详情 →「BOM 工具」→ BOM 项目模板 → 从 BOM 生成 → 详情页填新 BOM 编码与成品物料 → 生成。

@@ -34,6 +34,10 @@
                 <ul class="dropdown-menu dropdown-menu-end">
                     <li><a class="dropdown-item" href="{{ route('bom.snapshots', $bom) }}"><i class="fa-solid fa-camera me-2"></i>快照与版本对比</a></li>
                     <li><a class="dropdown-item" href="{{ route('bom.ecns') }}"><i class="fa-solid fa-code-branch me-2"></i>ECN 变更中心</a></li>
+                <li><a class="dropdown-item" href="{{ route('bom.editor', $bom) }}"><i class="fa-solid fa-table-cells-large me-2"></i>行内编辑明细</a></li>
+                <li><a class="dropdown-item" href="{{ route('bom.templates.index') }}"><i class="fa-solid fa-layer-group me-2"></i>BOM 项目模板</a></li>
+                <li><a class="dropdown-item" href="{{ route('quotations.index') }}"><i class="fa-solid fa-file-invoice-dollar me-2"></i>报价单</a></li>
+                <li><a class="dropdown-item" href="{{ route('labels.templates') }}"><i class="fa-solid fa-qrcode me-2"></i>标签模板设计</a></li>
                     <li><a class="dropdown-item" href="{{ route('bom.attachments', $bom) }}"><i class="fa-solid fa-folder-open me-2"></i>文档中心</a></li>
                     <li><a class="dropdown-item" href="{{ route('bom.price-tiers', $bom) }}"><i class="fa-solid fa-tags me-2"></i>报价阶梯</a></li>
                     <li><a class="dropdown-item" href="{{ route('bom.health', $bom) }}"><i class="fa-solid fa-stethoscope me-2"></i>健康检查</a></li>

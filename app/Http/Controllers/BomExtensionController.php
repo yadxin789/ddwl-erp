@@ -312,47 +312,6 @@ class BomExtensionController extends Controller
 
     // ─── 报价阶梯 ───
 
-    public function priceTiers(Request $request, BomHeader $bom)
-    {
-        $tiers = $this->quotes->tiers($bom);
-        $type = $request->input('type') === 'material' ? 'material' : 'bom';
-
-        $opts = [
-            'labor_minutes' => $request->input('labor_minutes', 0),
-            'labor_rate' => $request->input('labor_rate', 0),
-            'overhead_rate' => $request->input('overhead_rate', BomQuoteService::DEFAULTS['overhead_rate']),
-            'scrap_rate' => $request->input('scrap_rate', BomQuoteService::DEFAULTS['scrap_rate']),
-            'margin' => $request->input('margin', BomQuoteService::DEFAULTS['margin']),
-        ];
-        $quote = $this->quotes->quote($bom, $opts);
-        $suggestions = $this->quotes->suggestTiers($quote);
-        $materials = Material::where('status', 1)->orderBy('material_code')->limit(300)
-            ->get(['id', 'material_code', 'name', 'unit']);
-
-        return view('bom.price-tiers', compact('bom', 'tiers', 'type', 'quote', 'suggestions', 'materials'));
-    }
-
-    public function priceTierStore(Request $request, BomHeader $bom)
-    {
-        $data = $request->validate([
-            'tier_type' => ['required', 'string', 'in:qty,customer'],
-            'customer_name' => ['nullable', 'string', 'max:128'],
-            'min_qty' => ['required', 'numeric', 'min:0'],
-            'max_qty' => ['nullable', 'numeric', 'gte:min_qty'],
-            'unit_price' => ['required', 'numeric', 'min:0'],
-            'valid_from' => ['nullable', 'date'],
-            'valid_to' => ['nullable', 'date', 'after_or_equal:valid_from'],
-            'remark' => ['nullable', 'string', 'max:255'],
-        ]);
-
-        BomPriceTier::create($data + [
-            'bom_header_id' => $bom->id,
-            'currency' => 'CNY',
-        ]);
-
-        return redirect()->route('bom.price-tiers', $bom)->with('success', '报价阶梯已保存。');
-    }
-
     public function priceTierAuto(Request $request, BomHeader $bom)
     {
         $quote = $this->quotes->quote($bom, $request->only(['labor_minutes', 'labor_rate', 'overhead_rate', 'scrap_rate', 'margin']));
@@ -408,17 +367,38 @@ class BomExtensionController extends Controller
         $copies = min(max((int) $request->input('copies', 2), 1), 50);
         $codeInput = trim((string) $request->input('print_text', ''));
 
+        $template = null;
+        if ($request->filled('template_id')) {
+            $template = \App\Models\Bom\LabelTemplate::find((int) $request->input('template_id'));
+        }
+        $template = $template
+            ?: \App\Models\Bom\LabelTemplate::where('is_default', true)->first()
+            ?: \App\Models\Bom\LabelTemplate::orderBy('id')->first();
+
         $labels = [];
         foreach ($materials as $material) {
             $text = $codeInput !== '' ? $codeInput : $material->material_code;
+            $vars = [
+                'code' => $text,
+                'name' => $material->name,
+                'spec' => (string) $material->spec,
+                'date' => now()->format('Y-m-d'),
+                'lot' => (string) $request->input('lot_no', ''),
+            ];
+            $codeType = $template->code_type ?? 'code39';
+
             $labels[] = [
                 'material' => $material,
                 'code' => $text,
-                'svg' => Barcode39::svg($text, 52, 1.8),
+                'vars' => $vars,
+                'code39' => in_array($codeType, ['code39', 'both'], true) ? Barcode39::svg($text, 46, 1.6) : null,
+                'qr' => in_array($codeType, ['qr', 'both'], true)
+                    ? \App\Support\QrCode::svg($template->qrText($vars), 84)
+                    : null,
             ];
         }
 
-        return view('bom.labels', compact('labels', 'materials', 'copies', 'codeInput'));
+        return view('bom.labels', compact('labels', 'materials', 'copies', 'codeInput', 'template'));
     }
 
     // ─── 导出 ───

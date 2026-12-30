@@ -13,7 +13,9 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\BomController;
 use App\Http\Controllers\BomExtensionController;
 use App\Http\Controllers\BomImportController;
+use App\Http\Controllers\BomProjectTemplateController;
 use App\Http\Controllers\GlobalSearchController;
+use App\Http\Controllers\QuotationController;
 use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\CrmController;
 use App\Http\Controllers\ObservabilityController;
@@ -175,18 +177,62 @@ Route::middleware(['auth', \App\Http\Middleware\SetTenantContext::class])->group
         Route::delete('/bom/{bom}/attachments/{attachment}', [BomExtensionController::class, 'attachmentDestroy'])
             ->whereNumber('bom')->whereNumber('attachment')->name('bom.attachments.destroy');
 
-        // ── BOM 扩展：报价阶梯 ──
-        Route::get('/bom/{bom}/price-tiers', [BomExtensionController::class, 'priceTiers'])->whereNumber('bom')->name('bom.price-tiers');
-        Route::post('/bom/{bom}/price-tiers', [BomExtensionController::class, 'priceTierStore'])->whereNumber('bom')->name('bom.price-tiers.store');
+        // ── BOM 扩展：报价阶梯（Livewire 行内编辑） ──
+        Route::get('/bom/{bom}/price-tiers', \App\Livewire\PriceTierEditor::class)
+            ->whereNumber('bom')->middleware('permission:bom.price.view')->name('bom.price-tiers');
         Route::post('/bom/{bom}/price-tiers/auto', [BomExtensionController::class, 'priceTierAuto'])->whereNumber('bom')->name('bom.price-tiers.auto');
         Route::delete('/bom/{bom}/price-tiers/{tier}', [BomExtensionController::class, 'priceTierDestroy'])
             ->whereNumber('bom')->whereNumber('tier')->name('bom.price-tiers.destroy');
+
+        // ── BOM 明细行内编辑（Livewire） ──
+        Route::get('/bom/{bom}/editor', \App\Livewire\BomLineEditor::class)
+            ->whereNumber('bom')->middleware('permission:bom.edit')->name('bom.editor');
 
         // ── BOM 扩展：健康检查 / 导出 / 标签 ──
         Route::get('/bom/{bom}/health', [BomExtensionController::class, 'health'])->whereNumber('bom')->name('bom.health');
         Route::get('/bom/{bom}/export', [BomExtensionController::class, 'exportExcel'])->whereNumber('bom')->name('bom.export');
         Route::get('/bom/{bom}/print', [BomExtensionController::class, 'printView'])->whereNumber('bom')->name('bom.print');
         Route::get('/labels', [BomExtensionController::class, 'labels'])->name('materials.labels');
+        Route::get('/labels/templates', \App\Livewire\LabelTemplateDesigner::class)->name('labels.templates');
+        Route::get('/labels/templates/{template}/edit', \App\Livewire\LabelTemplateDesigner::class)
+            ->whereNumber('template')->name('labels.templates.edit');
+
+        // ── BOM 项目模板 ──
+        Route::get('/bom/templates', [BomProjectTemplateController::class, 'index'])->name('bom.templates.index');
+        Route::get('/bom/templates/create', [BomProjectTemplateController::class, 'create'])->name('bom.templates.create');
+        Route::post('/bom/templates', [BomProjectTemplateController::class, 'store'])->name('bom.templates.store');
+        Route::get('/bom/templates/{template}', [BomProjectTemplateController::class, 'show'])
+            ->whereNumber('template')->name('bom.templates.show');
+        Route::post('/bom/templates/{template}/apply', [BomProjectTemplateController::class, 'apply'])
+            ->whereNumber('template')->name('bom.templates.apply');
+        Route::delete('/bom/templates/{template}', [BomProjectTemplateController::class, 'destroy'])
+            ->whereNumber('template')->name('bom.templates.destroy');
+    });
+
+    // ── 报价单（含审批流） ──
+    Route::middleware('permission:bom.quote.view')->group(function () {
+        Route::get('/quotations', [QuotationController::class, 'index'])->name('quotations.index');
+        Route::get('/quotations/{quotation}', [QuotationController::class, 'show'])
+            ->whereNumber('quotation')->name('quotations.show');
+    });
+    Route::middleware('permission:bom.quote.manage')->group(function () {
+        Route::get('/quotations/create', \App\Livewire\QuotationEditor::class)->name('quotations.create');
+        Route::get('/quotations/{quotation}/edit', \App\Livewire\QuotationEditor::class)
+            ->whereNumber('quotation')->name('quotations.edit');
+        Route::post('/quotations/{quotation}/submit', [QuotationController::class, 'submit'])
+            ->whereNumber('quotation')->name('quotations.submit');
+        Route::post('/quotations/{quotation}/send', [QuotationController::class, 'send'])
+            ->whereNumber('quotation')->name('quotations.send');
+        Route::post('/quotations/{quotation}/accept', [QuotationController::class, 'accept'])
+            ->whereNumber('quotation')->name('quotations.accept');
+        Route::post('/quotations/{quotation}/void', [QuotationController::class, 'void'])
+            ->whereNumber('quotation')->name('quotations.void');
+    });
+    Route::middleware('permission:bom.quote.approve')->group(function () {
+        Route::post('/quotations/{quotation}/approve', [QuotationController::class, 'approve'])
+            ->whereNumber('quotation')->name('quotations.approve');
+        Route::post('/quotations/{quotation}/reject', [QuotationController::class, 'reject'])
+            ->whereNumber('quotation')->name('quotations.reject');
     });
 
     // ── ECN 变更中心（列表跨 BOM，单独放行） ──

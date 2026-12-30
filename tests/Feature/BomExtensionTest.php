@@ -245,9 +245,12 @@ class BomExtensionTest extends TestCase
         $this->assertDatabaseHas('bom_attachments', ['bom_header_id' => $bom->id, 'title' => '测试图纸']);
 
         $this->get(route('bom.price-tiers', $bom))->assertOk();
-        $this->post(route('bom.price-tiers.store', $bom), [
-            'tier_type' => 'qty', 'min_qty' => 1, 'max_qty' => 9, 'unit_price' => 199,
-        ])->assertRedirect();
+        \Livewire\Livewire::test(\App\Livewire\PriceTierEditor::class, ['bom' => $bom])
+            ->set('newTier.unit_price', 199)
+            ->set('newTier.max_qty', 9)
+            ->call('addTier')
+            ->assertHasNoErrors();
+        $this->assertDatabaseHas('bom_price_tiers', ['bom_header_id' => $bom->id, 'tier_type' => 'qty']);
 
         $this->get(route('bom.health', $bom))->assertOk();
         $this->get(route('materials.labels'))->assertOk()->assertSee('<svg', false);

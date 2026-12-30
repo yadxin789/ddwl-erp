@@ -25,6 +25,9 @@ class BomExtensionPermissionSeeder extends Seeder
             'bom.attachment.view', 'bom.attachment.manage',
             'bom.price.view', 'bom.price.manage',
             'bom.health.view', 'bom.label.print',
+            'bom.template.view', 'bom.template.manage',
+            'bom.quote.view', 'bom.quote.manage', 'bom.quote.approve',
+            'bom.label.template.manage',
         ];
         foreach ($permissions as $name) {
             Permission::firstOrCreate(['name' => $name, 'guard_name' => 'web']);
@@ -32,26 +35,29 @@ class BomExtensionPermissionSeeder extends Seeder
 
         $all = $permissions;
         $viewOnly = ['bom.snapshot.view', 'bom.ecn.view', 'bom.attachment.view',
-            'bom.price.view', 'bom.health.view'];
+            'bom.price.view', 'bom.health.view', 'bom.template.view', 'bom.quote.view'];
 
         $grants = [
             // 研发：全量维护
-            'role_rnd_manager' => $all,
+            'role_rnd_manager' => array_merge($all, ['bom.quote.approve']),
             'role_eng_hw' => $all,
             'role_eng_sw' => $viewOnly,
             'role_eng_me' => $viewOnly,
             'role_pkg_designer' => $viewOnly,
             'role_id_designer' => $viewOnly,
             // 工艺 / 生产：查看 + 标签
-            'role_process_engineer' => ['bom.snapshot.view', 'bom.ecn.view', 'bom.health.view', 'bom.label.print'],
-            'role_prod_manager' => ['bom.snapshot.view', 'bom.ecn.view', 'bom.health.view'],
+            'role_process_engineer' => ['bom.snapshot.view', 'bom.ecn.view', 'bom.health.view', 'bom.label.print',
+                'bom.template.view', 'bom.quote.view'],
+            'role_prod_manager' => ['bom.snapshot.view', 'bom.ecn.view', 'bom.health.view',
+                'bom.template.view', 'bom.quote.view'],
             // 仓储：标签打印 + 附件查看
             'role_wh_supervisor' => ['bom.label.print', 'bom.attachment.view', 'bom.snapshot.view', 'bom.health.view'],
             'role_wh_keeper' => ['bom.label.print', 'bom.attachment.view'],
             // 品质 / 总经理：审批与查看
-            'role_qc_manager' => ['bom.ecn.approve', 'bom.ecn.view', 'bom.snapshot.view', 'bom.health.view', 'bom.attachment.view'],
+            'role_qc_manager' => ['bom.ecn.approve', 'bom.ecn.view', 'bom.snapshot.view', 'bom.health.view', 'bom.attachment.view',
+                'bom.quote.view', 'bom.template.view'],
             'role_gm' => ['bom.ecn.approve', 'bom.ecn.view', 'bom.snapshot.view', 'bom.health.view',
-                'bom.price.view', 'bom.attachment.view'],
+                'bom.price.view', 'bom.attachment.view', 'bom.quote.view', 'bom.quote.approve', 'bom.template.view'],
             'role_sys_admin' => $all,
         ];
 

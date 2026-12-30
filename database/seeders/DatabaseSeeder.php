@@ -48,6 +48,8 @@ class DatabaseSeeder extends Seeder
             GlSeeder::class,
             // 门户一致性演示数据：调拨单 / 序列号 / CAPA，并把业务单据补记进总账
             PortalParityDemoSeeder::class,
+            // BOM Livewire 扩展演示数据：标签模板 / 项目模板 / 报价单（依赖 BOM 与演示账号）
+            BomLivewireDemoSeeder::class,
         ]);
     }
 }

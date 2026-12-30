@@ -10,6 +10,7 @@
     <link rel="stylesheet" href="{{ asset('css/v4-shims.min.css') }}">
     <link rel="stylesheet" href="{{ asset('css/bootstrap-icons.min.css') }}">
     <link rel="stylesheet" href="{{ asset('css/erp.css') }}">
+    @livewireStyles
     @stack('styles')
 </head>
 <body>
@@ -127,13 +128,18 @@
                     <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
                 </div>
             @endif
-            @yield('content')
+            @hasSection('content')
+                @yield('content')
+            @else
+                {{ $slot ?? '' }}
+            @endif
         </main>
     </div>
 </div>
 
 <script src="{{ asset('js/bootstrap.bundle.min.js') }}"></script>
 @include('partials.command-palette')
+@livewireScripts
 @stack('scripts')
 @yield('scripts')
 </body>

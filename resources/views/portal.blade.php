@@ -86,7 +86,7 @@
 
 <section class="portal-section" id="modules">
     <div class="container">
-        <h2 class="portal-section-title">十二大功能模块</h2>
+        <h2 class="portal-section-title">{{ count($modules) }}大功能模块</h2>
         <p class="portal-section-sub">覆盖电子厂从接单到交付、从物料到成本的主干业务，模块之间单据互相引用、数据自动流转。</p>
         <div class="row g-3">
             @foreach ($modules as $module)
